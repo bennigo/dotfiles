@@ -99,7 +99,7 @@ local function setup()
     end,
 
     -- Either 'wiki' or 'markdown'.
-    preferred_link_style = "markdown",
+    preferred_link_style = "wiki",
 
     -- Optional, boolean or a function that takes a filename and returns a boolean.
     -- `true` indicates that you don't want obsidian.nvim to manage frontmatter.
@@ -370,7 +370,8 @@ local function setup()
           markdown = "![](%s)",
           wiki = "![[%s]]",
         }
-        local style = Obsidian.opts.preferred_link_style
+        -- local style = Obsidian.opts.preferred_link_style
+        local style = "markdown"
 
         if style == "markdown" then
           relative_path = require("obsidian.util").urlencode(relative_path, { keep_path_sep = true })
