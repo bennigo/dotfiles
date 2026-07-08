@@ -1,10 +1,9 @@
 {
     "layer": "top",
     "position": "top",
-    "height": 116,
+    "height": 80,
     "spacing": 6,
     "modules-left": [
-        "custom/menu",
         "sway/workspaces",
         "custom/herdr"
     ],
@@ -24,11 +23,6 @@
         "tooltip": false,
         "on-click": "swaymsg input $(swaymsg -t get_inputs --raw | jq '[.[] | select(.type == \"keyboard\")][0] | .identifier') xkb_switch_layout next"
     },
-    "custom/menu": {
-        "format": "",
-        "on-click": "exec nwg-drawer",
-        "tooltip": false
-    },
     "custom/herdr": {
         "exec": "~/.local/bin/herdr-waybar-status",
         "return-type": "json",
@@ -40,8 +34,8 @@
     "idle_inhibitor": {
         "format": "{icon}",
         "format-icons": {
-            "activated": "",
-            "deactivated": ""
+            "activated": "👁",
+            "deactivated": "🔇"
         },
         "start-activated": false,
         "tooltip": true,
@@ -53,8 +47,8 @@
         "return-type": "json",
         "format": "{}{icon}",
         "format-icons": {
-            "default": "",
-            "dnd": ""
+            "default": "🔔",
+            "dnd": "🔕"
         },
         "on-click": "makoctl mode | grep 'do-not-disturb' && makoctl mode -r do-not-disturb || makoctl mode -a do-not-disturb; pkill -RTMIN+11 waybar",
         "exec": "if makoctl mode | grep -q 'do-not-disturb'; then printf '{\"text\":\"\",\"class\":\"dnd\",\"tooltip\":\"Do Not Disturb on\"}'; else printf '{\"text\":\"\",\"class\":\"default\",\"tooltip\":\"Notifications on\"}'; fi",
