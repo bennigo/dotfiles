@@ -230,12 +230,21 @@ pi update                                            # update installed extensio
 
 **Origin**: 39 of these were converted from Claude Code slash commands (`~/.claude/commands/`) on 2026-05-13. The originals still exist and work as `/command` invocations in Claude Code.
 
-## Why No MCP?
+## MCP in Pi
 
-Quoting Pi docs: *"No MCP. Build CLI tools with READMEs (see Skills), or build an extension
-that adds MCP support."* Tradeoff: our 8 MCP servers (postgres-*, brave-search, fetch) are
-unavailable in Pi out of the box. For database/search work, prefer Crush or Claude Code.
-For pure coding, Pi's lean profile may be preferable.
+Pi ships native MCP support since 0.99.0 (2026-09), with **deferred exposure** —
+tools load on demand via tool search, so MCP costs no standing context. (The pi
+author reversed the earlier "no MCP" stance once MCP gained lazy discovery;
+pi 0.99.0 changelog: "today's MCP is not the MCP of the past.")
+
+Current pi config (`~/.config/pi/agent/mcp.json`, 3 servers, all deferred):
+- `deepwiki` — repo documentation lookup
+- `chrome_devtools` — browser automation/debugging
+- `firecrawl` — web scraping
+
+Where a CLI or built-in exists (pg tools for the postgres DBs, `web_search`,
+Firecrawl via `.scripts/firecrawl.py`), prefer it: CLI/built-ins measured ~2.1×
+cheaper in tokens than MCP equivalents, and pay context cost only on use.
 
 ## Cross-References
 
@@ -247,4 +256,4 @@ For pure coding, Pi's lean profile may be preferable.
 
 ---
 
-*Last reviewed: 2026-09-19*
+*Last reviewed: 2026-11-29*

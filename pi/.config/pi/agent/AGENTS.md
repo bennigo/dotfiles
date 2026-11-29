@@ -317,7 +317,7 @@ cheap lanes listed above.
 
 - `vault-lookup.py` at `/home/bgo/notes/bgovault/.scripts/vault-lookup.py`
 - `learning-query.py` at `/home/bgo/notes/bgovault/.scripts/learning-query.py`
-- Shared skills at `~/.claude/skills/` (30 of 40 work in Pi)
+- Shared skills at `~/.claude/skills/` (48 skills; most work in Pi)
 
 ## Memory Bridge
 
