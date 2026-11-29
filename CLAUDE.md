@@ -230,7 +230,7 @@ Edit source files in this repository, not deployed locations in `~/.config/`.
 | `docker/CLAUDE.md` | Daemon config, VPN networking, scripts, compose templates |
 | `claude-code/CLAUDE.md` | MCP servers, notification hooks, remote control, shared skills (with pi) |
 | `crush/CLAUDE.md` | Multi-provider AI coding TUI, Ollama integration, cloud provider setup |
-| `pi/CLAUDE.md` | Pi Coding Agent — minimal customizable harness, XDG override, no MCP, shared skills (with Claude Code) |
+| `pi/CLAUDE.md` | Pi Coding Agent — minimal customizable harness, XDG override, native MCP (deferred exposure), shared skills (with Claude Code) |
 | `systemd/CLAUDE.md` | 9 user service units, deployment, activation |
 | `zsh/CLAUDE.md` | Zap plugins, aliases, exports, Wayland env fix, stow conflict |
 | `waybar/CLAUDE.md` | Modules, git-sync status, custom scripts, clipboard |
@@ -246,4 +246,4 @@ Edit source files in this repository, not deployed locations in `~/.config/`.
 
 ---
 
-*Last reviewed: 2026-05-13*
+*Last reviewed: 2026-11-29*

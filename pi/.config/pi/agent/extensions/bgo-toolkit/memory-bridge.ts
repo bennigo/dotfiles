@@ -17,13 +17,15 @@ import { Type } from "typebox";
 const MEMORY_BASE = path.join(process.env.HOME || "/home/bgo", ".claude", "projects");
 
 function encodeCwd(cwd: string): string {
-  // Claude Code (and ~/.claude/skills/memory/scripts/memory.sh) encode the cwd by
-  // replacing EVERY "/" with "-" — including the leading one, which becomes a
-  // leading dash. Stripping the leading "/" first produced "home-bgo-..." where
-  // Claude Code uses "-home-bgo-...", so this extension and Claude Code were
-  // writing to two DIFFERENT, completely disjoint memory trees (204 vs 116 files,
-  // zero shared names) and neither agent could see the other's memories.
-  return cwd.replace(/\//g, "-");
+  // Claude Code encodes the cwd by replacing EVERY non-alphanumeric character
+  // with "-" (one dash per char, no collapsing): "/home/bgo/.dotfiles" →
+  // "-home-bgo--dotfiles". Earlier versions here replaced only "/" (and
+  // memory.sh replaced only "/" and "."), so paths containing "." or "_" landed
+  // in different trees per harness — three encoding families coexisted
+  // ("-home-bgo--dotfiles" vs "-home-bgo-.dotfiles" vs legacy "home-bgo-*").
+  // Match Claude Code exactly so both agents share one tree per project.
+  // NOTE: pre-fix trees still exist and need a one-time merge (assessment P1).
+  return cwd.replace(/[^a-zA-Z0-9]/g, "-");
 }
 
 function getMemoryDir(cwd: string): string {
