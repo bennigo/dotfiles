@@ -65,7 +65,8 @@ async function withMemoryLock<T>(dir: string, fn: () => T | Promise<T>): Promise
   for (;;) {
     let fd: number;
     try {
-      fd = fs.openSync(lockPath, { flag: "wx" }); // exclusive create
+      // H-018: openSync takes flags as a string; an options object throws ERR_INVALID_ARG_VALUE
+      fd = fs.openSync(lockPath, "wx"); // exclusive create
     } catch (err: any) {
       if (err.code !== "EEXIST") throw err;
       // Lock exists: break it if stale (crashed writer), else wait and retry.

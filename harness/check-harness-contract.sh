@@ -105,13 +105,43 @@ sys.exit(1 if fails else 0)
 PY
 [ $? -eq 0 ] || fails=$((fails + 1))
 
-# ── C6: writer safety (static) ────────────────────────────────────────
-echo "[C6] concurrent-write safety (static check of the writers)"
+# ── C6: writer safety (memory.sh static; memory-bridge behavioural, H-019) ──
+# H-019: the old static grep matched `flag: 'wx'` and so passed the very line that threw on every save
+# (H-018). memory-bridge is now exercised for real: its code up to `export default` runs under node's
+# type stripping against a throwaway HOME, and must save, refuse a duplicate, index both, and drop the lock.
+echo "[C6] concurrent-write safety (memory.sh static; memory-bridge run in a temp HOME)"
 grep -q 'flock' "$MEMORY_SH" && pass "memory.sh takes a lock" || fail "memory.sh takes no lock"
 if [ -f "$BRIDGE_TS" ]; then
-  if grep -qE 'flock|lockfile|proper-lockfile|\.lock' "$BRIDGE_TS" && grep -qE "flag:\s*['\"]wx['\"]|existsSync" "$BRIDGE_TS"; then
-    pass "memory-bridge locks and refuses silent overwrite"
-  else fail "memory-bridge: no lock and/or silent overwrite"; fi
+  if grep -qE 'openSync\([^)]*,\s*\{' "$BRIDGE_TS"; then
+    fail "memory-bridge: openSync called with an options object (throws ERR_INVALID_ARG_VALUE; use a flags string)"
+  fi
+  c6tmp=$(mktemp -d) && {
+    n=$(grep -n '^export default' "$BRIDGE_TS" | head -1 | cut -d: -f1)
+    { head -n $((${n:-99999} - 1)) "$BRIDGE_TS" | grep -vE '^import \{ Type \}'
+      cat <<'TS'
+const cwd = "/c6/probe";
+const dir = getMemoryDir(cwd);
+await saveMemory(cwd, "C6 probe one\nbody", "project");
+let refused = false;
+try { await saveMemory(cwd, "C6 probe one\nother"); } catch { refused = true; }
+await saveMemory(cwd, "C6 probe two\nbody");
+const idx = fs.readFileSync(path.join(dir, "MEMORY.md"), "utf-8").split("\n").filter((l) => l.startsWith("- [")).length;
+const lockLeft = fs.existsSync(path.join(dir, ".lock"));
+console.log(refused && idx === 2 && !lockLeft ? "OK" : `BAD refused=${refused} indexed=${idx} lockLeft=${lockLeft}`);
+TS
+    } > "$c6tmp/probe.mts"
+    mkdir -p "$c6tmp/home"
+    c6raw=$(HOME="$c6tmp/home" node --experimental-strip-types --no-warnings "$c6tmp/probe.mts" 2>&1)
+    # the verdict line if the probe finished, else the first error line (not the stack tail)
+    c6out=$(printf '%s\n' "$c6raw" | grep -E '^(OK|BAD)' | tail -1)
+    [ -n "$c6out" ] || c6out=$(printf '%s\n' "$c6raw" | grep -m1 -E 'Error|error' || printf '%s' "$c6raw" | tail -1)
+    rm -rf "$c6tmp"
+    case "$c6out" in
+      OK) pass "memory-bridge saves, refuses a duplicate, indexes, releases the lock (live run)" ;;
+      *"strip-types"*|*"Unknown file extension"*) warn "memory-bridge: node cannot strip types here; behavioural check skipped" ;;
+      *) fail "memory-bridge live run: ${c6out:0:160}" ;;
+    esac
+  }
 fi
 
 # ── C7: command/skill duplicates ──────────────────────────────────────
