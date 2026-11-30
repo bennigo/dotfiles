@@ -70,6 +70,7 @@ architecture guidelines. Subdirectories with their own CLAUDE.md are marked with
 ├── docker/         # Docker Engine + compose templates — see docker/CLAUDE.md 📄
 ├── claude-code/    # Claude Code CLI + MCP servers — see claude-code/CLAUDE.md 📄
 ├── mcp/            # Global MCP servers (pi-mcp-adapter) — ~/.config/mcp/mcp.json
+├── harness/        # Claude Code ↔ Pi contract (C1–C14) + read-only check — not stowed; see harness/README.md
 ├── firefox/        # Multi-profile Firefox + Sway workspace integration — see firefox/CLAUDE.md 📄
 ├── kitty/          # Terminal emulator (primary)
 ├── foot/           # Lightweight terminal emulator
