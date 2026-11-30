@@ -1,5 +1,16 @@
 # Pi Global Context
 
+## ⛔ EINKAGÖGN (ki-idkendur) — Hard Rule
+
+`~/.local/share/ki-idkendur/` geymir GPG-dulkóðuð persónugögn um íþróttaiðkendur á Íslandi
+(heimilisföng, fæðingarár, kyn, félag — þ.á m. börn). Þetta má **aldrei** fara af vélinni ósíað.
+
+- **Lesa aldrei** `*.gpg`, `*.csv`, `*.json`, `*.tsv` skrár þar — ekki með `cat`/`read`/`grep`/`python`/`jq`.
+- **Afkóða aldrei** `.gpg` skrár (`gpg -d`, `decrypt.sh`) nema notandinn biðji skýrt um það.
+- **Keyra aldrei** `saekja_isi_all.py` eða `saekja_ki.py --full` án skýrrar beiðni (sækja PII aftur).
+- **Aldrei** setja efnið í git, vault, Google Drive, tölvupóst eða minni.
+- Til að vinna með gögnin án PII: notaðu aðeins `safe_export.py` (þjappaðar samtölur).
+
 ## ⛔ Credential Security — Hard Rule
 
 **NEVER expose in tool arguments, bash commands, file writes, or session output:**
@@ -62,7 +73,7 @@ The context-model extension auto-detects project complexity on startup and notes
 | Ctrl+1 | `/std` | Claude Sonnet 5 (Copilot) | $0 — default |
 | Ctrl+2 | `/flash` | DeepSeek V4.1 Flash | very cheap (~$0.30/$1.20 per M) — alternative default for familiar/high-volume work |
 | Ctrl+3 | `/pro` | DeepSeek V4 Pro | paid (~$1.32/$3.96 per M) — special occasions, parallel fanout |
-| Ctrl+4 | `/deep` | GLM-5.3-Highspeed (z.ai) | $0 (per models.json) — strong reasoning, 1M ctx |
+| Ctrl+4 | `/deep` |  GLM-5.3 (z.ai Coding Plan) | $0 (per models.json) — strong reasoning, 1M ctx |
 | Ctrl+5 | `/free` | Kimi K3 1M (subscription) | $0 — biggest context |
 | Ctrl+6 | `/glm` | GLM-5.3 (z.ai) | paid flagship — when Highspeed quality isn't enough |
 | Ctrl+7 | `/codex` | GPT-6.1 Sol (openai-codex) | $0 — work ChatGPT Team/Business seat, 500K ctx |
@@ -90,7 +101,7 @@ Suggest-only hints fire once per session when a trivial prompt hits a paid model
 
 The agent system is designed to route tasks to the optimal LLM based on capability match:
 
-- **Subscription models** (Copilot Sonnet 5/4.6, Opus 4.8, GPT-5.3-Codex; Kimi K3 1M; GLM-5.3-Highspeed): everything non-trivial — no per-token cost
+- **Subscription models** (Copilot Sonnet 5/4.6, Opus 4.8, GPT-5.3-Codex; Kimi K3 1M; GLM-5.3): everything non-trivial — no per-token cost
 - **Budget models** (DeepSeek V4.1 Flash): high-volume/simple work, familiar codebases, parallel fanout
 - **Premium paid** (DeepSeek V4 Pro, OpenRouter frontier): explicit request only
 - **Free/local models** (Llama 3.1 8B, Qwen 3.5 via Ollama): offline/private/rate-limited fallback
@@ -143,15 +154,37 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 | `$0` pool | Model | Context | Notes |
 |---|---|---|---|
 | OpenAI Codex (company sub) | `openai-codex/gpt-6.1-sol`, `gpt-6-astra` | 500K / 272K | quota-capped; heavy reasoning |
-| GLM-Highspeed (z.ai) | `zai/glm-5.3-highspeed` | 1M | the long-context research pool |
+| GLM Coding Plan (z.ai) | `zai-coding-cn/glm-5.3` | 1M | the long-context research pool |
 | Kimi | `kimi-coding/k3-256k` | 256K | 5-hour window; short-context lanes |
 
 - **DeepSeek is cheap enough to use freely** and is the right pick for high-volume trivial work and for overflow once the `$0` pools are spent — but it should not be the *default* while quota remains.
 - **Reserve `local` for trivial or privacy-bound work** (and all offline/private work).
 - **Reserve premium-paid** (OpenRouter frontier, `kimi-coding/k3` 1M, `zai/glm-5.3` non-highspeed) for cases explicitly needing it.
+
+> ### ⚠ GLM entitlement correction (2026-10-17)
+>
+> The z.ai **GLM Coding Pro** (yearly) plan does **not** include `glm-5.3-highspeed`.
+> Both `zai/glm-5.3-highspeed` and `zai-coding-cn/glm-5.3-highspeed` return
+> `429 code 1311` — *"current subscription plan does not yet include access to
+> GLM-5.3-Highspeed"*. That is a **plan-entitlement** error, not a rate limit: retrying
+> never helps.
+>
+> Probed and confirmed working on this plan: **`zai-coding-cn/glm-5.3`**.
+> All six affected lanes moved to it — `scout`, `deep-scout`, `researcher`,
+> `docs-writer`, `connector`, `linker`.
+>
+> This invalidates part of the "metered-tier trap" warnings above: the claim that
+> `zai/glm-5.3-highspeed` is a `$0` sibling of `zai/glm-5.3` holds **only when the
+> plan actually grants it**. On this subscription it did not, and five backfill lanes
+> died at launch in a single run before the cause was found.
+>
+> **Subagents do not inherit `model-tiers`' quota fallback**, so an unentitled pool
+> fails a lane outright instead of degrading. Probe entitlement with one trivial
+> subagent call before assigning any lane to a `$0` model — a lane that can never run
+> still looks perfectly configured.
 - The `orchestrator` agent enforces this automatically.
 
-⚠️ **Metered-tier trap:** several `$0` models sit beside near-identical *paid* siblings and the paid one is the obvious-looking choice — `kimi-coding/k3` ($3/$15) vs `k3-256k` (**$0**); `zai/glm-5.3` ($1.40/$4.40) vs `zai/glm-5.3-highspeed` (**$0**, same 1M ctx). The research lanes ran on paid Kimi for weeks for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.**
+⚠️ **Metered-tier trap:** several `$0` models sit beside near-identical *paid* siblings and the paid one is the obvious-looking choice — `kimi-coding/k3` ($3/$15) vs `k3-256k` (**$0**); `zai/glm-5.3` ($1.40/$4.40) vs `zai-coding-cn/glm-5.3` (**$0**, same 1M ctx). The research lanes ran on paid Kimi for weeks for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.**
 
 **Subagent caveat:** children do **not** inherit `model-tiers`' automatic quota fallback (that covers the main model only), so a lane on an exhausted pool simply fails. Pool diversity is the only protection at the subagent layer.
 
@@ -173,9 +206,9 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 
 | Agent | Model | Context | Use for |
 |-------|-------|---------|---------|
-| **scout** | GLM-5.3-Highspeed (z.ai CN plan, $0) | 1M | Fast recon, small-medium codebases |
-| **deep-scout** | GLM-5.3-Highspeed (z.ai, $0) | 1M | Multi-file analysis, large codebases, cross-cutting traces |
-| **researcher** | GLM-5.3-Highspeed (z.ai, $0) | 1M | Web research, source synthesis, tech evaluation |
+| **scout** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | Fast recon, small-medium codebases |
+| **deep-scout** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | Multi-file analysis, large codebases, cross-cutting traces |
+| **researcher** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | Web research, source synthesis, tech evaluation |
 | **db-analyst** | Kimi K3 256K ($0) | 256K | SQL queries, schema analysis, data exploration |
 
 ### Design & Planning
@@ -221,7 +254,7 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 | Agent | Model | Context | Use for |
 |-------|-------|---------|---------|
 | **router** | DeepSeek V4.1 Flash | 1M | Task classification — recommends optimal agent/workflow. Cheap enough that the metered cost is irrelevant for one-line output |
-| **docs-writer** | GLM-5.3-Highspeed (z.ai CN plan, $0) | 1M | READMEs, API docs, changelogs, code comments |
+| **docs-writer** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | READMEs, API docs, changelogs, code comments |
 
 ### Second Opinion (Diversity)
 
@@ -264,15 +297,15 @@ subagent: router, task: I need to add OAuth support to the API
 | Tier | Models | Cost |
 |------|--------|------|
 | **OpenAI Codex (company subscription)** | GPT-6.1 Sol, GPT-6 Astra, GPT-6 Sol/Luna, GPT-5.6 family | $0 marginal within quota |
-| **GLM-Highspeed (z.ai)** | GLM-5.3-Highspeed, GLM-5.2-Highspeed — **1M context** | $0 marginal within quota |
+| **GLM Coding Plan (z.ai)** | GLM-5.3 — **1M context** | $0 marginal within subscription |
 | **Kimi (subscription)** | Kimi K3-256K only | $0 marginal within quota |
 | **Free / local** | Ollama (Llama 3.1 8B, Hermes 3, Qwen 3.5) | $0, no quota |
 | **Cheap metered** | DeepSeek V4.1 Flash | ~$0.30/$1.20 per M |
 | **Metered — avoid for lanes** | DeepSeek V4 Pro, `zai/glm-5.3`, `kimi-coding/k3`, OpenRouter frontier | $1.30–$10 in / up to $50 out per M |
 
-**Metered-tier trap (verified 2026-10-16):** several `$0` models sit beside near-identical *paid* siblings with the same name, and the paid one is the obvious-looking choice — `kimi-coding/k3` ($3/$15) vs `k3-256k` (**$0**); `zai/glm-5.3` ($1.40/$4.40) vs `zai/glm-5.3-highspeed` (**$0**, same 1M ctx). Six research lanes were running on the paid Kimi tier for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.**
+**Metered-tier trap (verified 2026-10-16):** several `$0` models sit beside near-identical *paid* siblings with the same name, and the paid one is the obvious-looking choice — `kimi-coding/k3` ($3/$15) vs `k3-256k` (**$0**); `zai/glm-5.3` ($1.40/$4.40) vs `zai-coding-cn/glm-5.3` (**$0**, same 1M ctx). Six research lanes were running on the paid Kimi tier for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.**
 
-Copilot is **being retired** (2026-10-16) — no agent lane depends on it any more; the roster moved to OpenAI Codex (`$0` company subscription, quota-capped) and GLM-5.3-Highspeed (`$0`). If Copilot returns, treat it as an extra independent `$0` pool rather than a primary lane, since pool diversity is what prevents one quota exhaustion from halting everything.
+Copilot is **being retired** (2026-10-16) — no agent lane depends on it any more; the roster moved to OpenAI Codex (`$0` company subscription, quota-capped) and the z.ai GLM Coding Plan (`$0`). If Copilot returns, treat it as an extra independent `$0` pool rather than a primary lane, since pool diversity is what prevents one quota exhaustion from halting everything.
 
 ## Final Agent↔Model Map
 
@@ -281,9 +314,9 @@ $0 — OpenAI Codex (company sub, quota) (6):
                                  architect, orchestrator, planner, reviewer,
                                  worker          [gpt-6.1-sol, 500K ctx]
                                  auditor         [gpt-6-astra, safety-critical]
-$0 — GLM-5.3-Highspeed (z.ai, 1M ctx) (2):
+$0 — GLM-5.3 (z.ai Coding Plan, 1M ctx) (2):
                                  deep-scout, researcher
-$0 — GLM-5.3-Highspeed (z.ai CN coding plan) (2):
+$0 — GLM-5.3 (z.ai Coding Plan) (2):
                                  scout, docs-writer
 $0 — Kimi K3-256K (256K ctx, 5h window) (1):
                                  db-analyst
@@ -294,14 +327,14 @@ Vision metered (1):              read-image             (Gemini 2.5 Flash)
 ```
 
 **Provider-pool spread is deliberate.** Every `$0` lane sits in one of three *independent*
-quota pools (OpenAI Codex, GLM-Highspeed, local). On 2026-10-16 a single kimi 5-hour quota
+quota pools (OpenAI Codex, GLM Coding Plan, local). On 2026-10-16 a single kimi 5-hour quota
 exhaustion took out six agents at once — recon, routing, DB analysis and docs simultaneously —
 because all six shared one pool. Keep at least two pools live for any critical role, and note
 that children do **not** inherit `model-tiers`' automatic quota fallback (that applies to the
 main model only), so a subagent lane on an exhausted pool simply fails.
 
 **Never put a lane on a metered tier when a `$0` sibling exists.** `kimi-coding/k3` is $3/$15 but
-kimi's `$0` variant is `k3-256k`; `zai/glm-5.3` is $1.40/$4.40 but `zai/glm-5.3-highspeed` is
+kimi's `$0` variant is `k3-256k`; `zai/glm-5.3` is $1.40/$4.40 but `zai-coding-cn/glm-5.3` is
 $0 with the same 1M context. As of 2026-10-16 no agent sits on a metered tier except the three
 cheap lanes listed above.
 
