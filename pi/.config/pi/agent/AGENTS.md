@@ -1,6 +1,12 @@
 # Pi Global Context
 
-## ⛔ EINKAGÖGN (ki-idkendur) — Hard Rule
+<!-- shared:begin -->
+## ⛔ Shared hard rules (Claude Code + Pi)
+
+These rules apply to both harnesses. Edit them only in `~/.dotfiles/agents/shared-rules.md`, then run
+`~/.dotfiles/agents/build.sh --apply`. Never edit this block in place (contract C11).
+
+### EINKAGÖGN (ki-idkendur)
 
 `~/.local/share/ki-idkendur/` geymir GPG-dulkóðuð persónugögn um íþróttaiðkendur á Íslandi
 (heimilisföng, fæðingarár, kyn, félag — þ.á m. börn). Þetta má **aldrei** fara af vélinni ósíað.
@@ -11,48 +17,59 @@
 - **Aldrei** setja efnið í git, vault, Google Drive, tölvupóst eða minni.
 - Til að vinna með gögnin án PII: notaðu aðeins `safe_export.py` (þjappaðar samtölur).
 
-## ⛔ Credential Security — Hard Rule
+### Credentials
 
-**NEVER expose in tool arguments, bash commands, file writes, or session output:**
-- Passwords (database, service accounts, etc.)
-- API keys or tokens
-- Connection strings with embedded credentials
+Never expose passwords, API keys, tokens, or connection strings with embedded credentials in tool arguments, shell
+commands, file writes, or session output. Session transcripts are stored as JSONL and can be exported: one leaked
+credential stays in them for good.
 
-**Always use environment variables or `pass` for credentials:**
-- Postgres: `PGPASSWORD` env var (psql reads it automatically) — see `pg.ts` extension
-- API providers: `auth.json` with `!pass show <key>` format
-- `~/.pgpass` for local psql connections
+- Postgres: the `PGPASSWORD` env var or `~/.pgpass` (never an inline password). To test access: `psql -c "SELECT 1"`.
+- API keys: env vars or `pass` (`!pass show <path>` in Pi's `auth.json`).
+- **Never run:** `env`, `printenv`, `export -p`, `set`; any `env | grep …` / `printenv | grep …` (patterns match secret
+  names by accident: `env | grep PI_` once leaked 6 API keys); `echo $ANY_KEY`; `pass show` printed unredacted; reading
+  or echoing `auth.json`, `.env`, `~/.pgpass`, `credentials*`, `*.vault`, private keys or session `.jsonl` files;
+  `grep`/`sed`/`rg` over configs or shell history that prints matched lines unredacted.
+- **Safe patterns:** check a var without printing it: `[ -n "$FOO_API_KEY" ] && echo set || echo unset`. Use a `pass` key
+  by loading it into a local var, using it, then running `unset` (never echo it). Pipe anything that might surface a secret through
+  `sed -E 's/(sk-|BSA|fc-|glm-|[A-Za-z0-9_-]{24,})/<REDACTED>/g'`. To find where a key lives, grep the variable
+  name or `pass` path, never the value.
+- If a command's output could contain a secret, don't run it, or redact it. Treat `sk-…`, `BSA…`, `fc-…` and long
+  random strings as radioactive.
 
-Session files are JSONL and can be exported/shared. A leaked credential becomes permanent.
+### Git sync (bgovault has concurrent writers)
 
-### ⛔ NEVER run these (they dump secrets into the session)
+obsidian-git auto-backup, Claude Code sessions, Pi sessions and background transcription services all write to the vault.
 
-These are hard-banned. There is no acceptable reason to run any of them:
+- **Never** `git pull --rebase --autostash` in the vault (a stalled rebase detached HEAD and wiped work, 2026-08-30 and
+  2026-09-07/08). **Always** `git pull --no-rebase` before committing or pushing.
+- Before pulling, check that no other git process is mid-commit (`ps aux | grep git`). Commit your own work first.
+- If a rebase stalls: `git rebase --abort`, then check `git reflog`. Lost work is orphaned there, not gone.
+- Commit small and often. Stage only your own files. Commit before long-running jobs.
 
-- `env`, `printenv`, `export -p`, `set` — dump the whole environment (this leaked 6 API keys once via `env | grep "PI_"`, because `PI_` matches `*_API_KEY`).
-- `env | grep ...` / `printenv | grep ...` — grep patterns match secret var names by accident. **Never grep the environment for anything.**
-- `echo $ANY_API_KEY`, `echo $TOKEN`, `echo $*_KEY`, `cat` on files that hold secrets.
-- `pass show <path>` **without** piping through redaction, or with its output printed to the terminal.
-- Reading/`cat`ing `auth.json`, `.env`, `~/.pgpass`, `credentials*`, `*.vault`, private keys, or session `.jsonl` files and echoing their contents.
-- Any `grep`/`sed`/`rg` over config or history that prints matched lines **without** a redaction filter (`.zsh_history`, `models.json`, `.mcp.json`, dotfiles).
+### Google accounts
 
-### ✅ Safe patterns when you must touch a secret
+| Account | Use for |
+|---|---|
+| `benedikt@klifursamband.is` | KI (Klifursamband Íslands). **Read-only by default** |
+| `bgovedur@gmail.com` | everything else (personal) |
 
-- **Check a var is set without printing it:** `[ -n "$FOO_API_KEY" ] && echo set || echo unset`, or print only length/prefix: `echo "len ${#FOO} prefix ${FOO:0:4}…"`.
-- **Use a key from `pass` for a live test:** load into a local var, use it, then `unset` it — never echo it:
-  ```bash
-  KEY=$(pass show tokens/foo_api_key | head -1)
-  curl -s -o /dev/null -w '%{http_code}\n' https://api.example.com -H "Authorization: Bearer $KEY"
-  unset KEY
-  ```
-- **Always pipe any command that might surface a secret through a redactor:** `... | sed -E 's/(sk-|BSA|fc-|glm-|[A-Za-z0-9_-]{24,})/<REDACTED>/g'`.
-- **When searching configs/history**, redact values: `grep ... | sed -E 's/(=|: |show )("?)[A-Za-z0-9_.-]{16,}/\1\2<REDACTED>/g'`.
-- **Discovering where a key lives:** grep for the *variable name* and *`pass` path* only — never the value.
-- **Rotating keys:** verify with a live API call using the load-var-then-unset pattern; report only the HTTP status / error type, never the key.
+Context unclear: ask which account. **Never** delete emails, events or Drive files, and **never** send email, without
+an explicit instruction and confirmed content. Create drafts, not sends. Show the full operation details (recipient,
+subject, body, event) before any write. Any write on the KI account (email, calendar, Drive, Sheets, Docs) needs an
+explicit instruction for that write.
 
-### Rule of thumb
+### Memory and harness tools
 
-If a command's output could contain a secret, either don't run it, or pipe it through a redactor first. When unsure, assume it will leak and add the redactor. Treat every value that looks like a token (`sk-…`, `BSA…`, `fc-…`, long random strings) as radioactive.
+If a memory or harness tool fails (`memory_save`, `memory_recall`, `memory.sh`, `check-harness-contract.sh`), **report the
+error and stop**. Never work around it by hand-writing files into the memory tree (`~/.claude/projects/*/memory/`):
+a hand-written entry skips the lock, the index line and the frontmatter schema (MJ-639, 2026-11-30).
+
+### Language
+
+The user is a native Icelandic speaker and dyslexic. Read requests charitably and don't correct spelling. Answer in
+the language of the request: Icelandic and English are both normal, often mixed. Keep Icelandic
+diacritics exact (þ, ð, æ, ö, á, é, í, ó, ú, ý). Technical identifiers stay as they are.
+<!-- shared:end -->
 
 ## Available Tools
 
