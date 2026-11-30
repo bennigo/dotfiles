@@ -78,6 +78,10 @@ for d in sorted(os.listdir(root)):
         tp = os.path.join(mem, topic)
         if os.path.isfile(tp):
             linked |= set(os.path.basename(l) for l in re.findall(link_re, open(tp, encoding="utf-8", errors="replace").read()))
+    # D-011: topic files (MEMORY-*.md linked from MEMORY.md) are index structure, not entries.
+    direct = set(os.path.basename(l) for l in re.findall(link_re, idx))
+    entries = [f for f in entries if not (f.startswith("MEMORY-") and f in direct)]
+    if not entries: continue
     unindexed = [f for f in entries if f not in linked]
     lines, size = idx.count("\n"), len(idx.encode())
     bad_fm = legacy = 0
