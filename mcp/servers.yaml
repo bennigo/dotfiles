@@ -4,8 +4,15 @@
 #
 # targets (generated files):
 #   pi          ~/.dotfiles/pi/.config/pi/agent/mcp.json   (Pi native MCP)
-#   mcp-global  ~/.dotfiles/mcp/.config/mcp/mcp.json       (~/.config/mcp/mcp.json; consumer: pi-mcp-adapter per dotfiles CLAUDE.md — to confirm)
+#   mcp-global  ~/.dotfiles/mcp/.config/mcp/mcp.json       (~/.config/mcp/mcp.json; LEGACY: read only by pi-mcp-adapter, which is installed
+#               but not in Pi settings.packages, so currently nobody reads it. Pi native MCP reads only ~/.pi/agent/mcp.json
+#               (here ~/.config/pi/agent/mcp.json) and project .pi/mcp.json — Pi docs/mcp.md, pi 1.6.0)
+# Not covered: ~/.config/pi/agent/mcp-adapter.json (same legacy adapter; not read while the adapter is not loaded).
+# Pi treats names differing only in -/_ as the same server, and tool names map '-' to '_' (mcp__chrome_devtools__*),
+# so a kebab rename does not change Pi tool names; /reload picks it up.
 #   cc-vault    ~/notes/bgovault/.mcp.json                 (Claude Code, vault project scope; gitignored there, so this is its only record)
+#               directTools and "!command" header values are pi-mcp-adapter features (written when the adapter read this file);
+#               Claude Code ignores directTools and does not run !command in headers (exa header: see H-013 notes).
 # managed: false = recorded for the contract, not generated (~/.claude.json local state, claude.ai connectors).
 
 servers:
@@ -90,6 +97,6 @@ servers:
     scope: global
     source: connector
     managed: false
-    account: personal   # bgovedur@gmail.com (claude.ai login)
-    writes: true        # bounded by the shared Google-accounts rules (C11 block)
+    account: TBD   # not decided by the user; claude.ai login account is not proof of the connector's Google account
+    writes: TBD
 
