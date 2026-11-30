@@ -211,7 +211,7 @@ pi update                                            # update installed extensio
 **Shared skill system** — Pi and Claude Code read skills from the same directory:
 
 ```
-~/.claude/skills/          ← Single source of truth (40 skills)
+~/.claude/skills/          ← Single source of truth (47 skills)
 ├── vault-health/SKILL.md
 ├── jot/SKILL.md
 ├── floorit/SKILL.md

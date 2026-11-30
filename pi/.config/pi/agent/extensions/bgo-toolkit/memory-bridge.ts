@@ -51,33 +51,107 @@ function listMemories(cwd: string): { name: string; description: string; path: s
     });
 }
 
-function saveMemory(cwd: string, text: string): string {
+// ── H-006: safe writer — lock, no silent overwrite, MEMORY.md index line, strict C5 schema ──
+
+const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const;
+type MemoryType = (typeof MEMORY_TYPES)[number];
+
+const LOCK_TIMEOUT_MS = 5_000;
+const STALE_LOCK_MS = 30_000;
+
+async function withMemoryLock<T>(dir: string, fn: () => T | Promise<T>): Promise<T> {
+  const lockPath = path.join(dir, ".lock");
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  for (;;) {
+    let fd: number;
+    try {
+      fd = fs.openSync(lockPath, { flag: "wx" }); // exclusive create
+    } catch (err: any) {
+      if (err.code !== "EEXIST") throw err;
+      // Lock exists: break it if stale (crashed writer), else wait and retry.
+      let stale = false;
+      try {
+        const st = fs.statSync(lockPath);
+        stale = Date.now() - st.mtimeMs > STALE_LOCK_MS;
+      } catch { /* lock vanished; retry */ }
+      if (stale) {
+        try { fs.unlinkSync(lockPath); } catch { /* raced; retry */ }
+        continue;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`memory-bridge: timed out after ${LOCK_TIMEOUT_MS}ms waiting for ${lockPath}`);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+      continue;
+    }
+    try {
+      return await fn();
+    } finally {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+      try { fs.unlinkSync(lockPath); } catch { /* ignore */ }
+    }
+  }
+}
+
+function slugifyFirstLine(firstLine: string): string {
+  const slug = firstLine
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50)
+    .replace(/-+$/g, "");
+  return slug || `memory-${Date.now()}`;
+}
+
+interface SaveResult {
+  filepath: string;
+  slug: string;
+  indexLines: number;
+  indexCreated: boolean;
+}
+
+async function saveMemory(cwd: string, text: string, type: MemoryType = "project"): Promise<SaveResult> {
   const dir = getMemoryDir(cwd);
   fs.mkdirSync(dir, { recursive: true });
 
-  const now = new Date().toISOString().slice(0, 19);
-  const firstLine = text.split("\n")[0].slice(0, 80);
-  const slug = firstLine
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 50);
+  const firstLine = text.split("\n")[0].slice(0, 80).trim();
+  const desc = text.replace(/\s+/g, " ").trim().slice(0, 100);
+  const slug = slugifyFirstLine(firstLine);
+  const filepath = path.join(dir, `${slug}.md`);
+  const index = path.join(dir, "MEMORY.md");
 
-  const filename = `${slug}.md`;
-  const filepath = path.join(dir, filename);
+  return withMemoryLock(dir, () => {
+    // C6: never silently overwrite an existing entry
+    if (fs.existsSync(filepath)) {
+      throw new Error(
+        `entry already exists: ${slug}.md — memory_save never overwrites. Reword the title (first line) or remove the old entry first.`,
+      );
+    }
 
-  const frontmatter = [
-    "---",
-    `name: ${firstLine}`,
-    `description: ${text.slice(0, 200)}`,
-    "type: project",
-    `saved: ${now}`,
-    "---",
-    "",
-  ].join("\n");
+    // C5: strict writer frontmatter (same schema memory.sh emits)
+    const frontmatter = [
+      "---",
+      `name: ${slug}`,
+      `description: ${desc}`,
+      "metadata:",
+      `  type: ${type}`,
+      "---",
+      "",
+    ].join("\n");
+    fs.writeFileSync(filepath, `${frontmatter}${text}\n`, "utf-8");
 
-  fs.writeFileSync(filepath, `${frontmatter}${text}\n`, "utf-8");
-  return filepath;
+    // C3: every entry is indexed from MEMORY.md
+    let indexCreated = false;
+    if (!fs.existsSync(index)) {
+      fs.writeFileSync(index, "# Project Memory\n\n", "utf-8");
+      indexCreated = true;
+    }
+    const linkTitle = firstLine.replace(/[[\]]/g, "").slice(0, 80);
+    fs.appendFileSync(index, `- [${linkTitle}](${slug}.md) — ${desc}\n`, "utf-8");
+    const indexLines = fs.readFileSync(index, "utf-8").split("\n").length;
+
+    return { filepath, slug, indexLines, indexCreated };
+  });
 }
 
 export default function (pi: ExtensionAPI) {
@@ -160,17 +234,33 @@ export default function (pi: ExtensionAPI) {
       "Use memory_save to persist important discoveries, decisions, or patterns for future sessions.",
       "Memories are shared with Claude Code — both agents can read them.",
       "Write concise, specific memories. First line is used as the title.",
+      "memory_save never overwrites: a same-title entry errors — reword the title or remove the old one first.",
     ],
     parameters: Type.Object({
       text: Type.String({ description: "Memory content (first line becomes title)" }),
+      type: Type.Optional(
+        Type.String({ description: "Memory type: user | feedback | project | reference (default: project)" }),
+      ),
     }),
 
     async execute(_toolCallId, params) {
       try {
-        const filepath = saveMemory(projectCwd, params.text);
+        const type = (MEMORY_TYPES as readonly string[]).includes(params.type ?? "")
+          ? (params.type as MemoryType)
+          : "project";
+        const result = await saveMemory(projectCwd, params.text, type);
+        const warn =
+          result.indexLines > 180
+            ? ` ⚠ MEMORY.md is ${result.indexLines} lines (loads max 200 lines/25KB) — split into topic files`
+            : "";
         return {
-          content: [{ type: "text", text: `Memory saved: ${path.basename(filepath)}` }],
-          details: { filepath },
+          content: [
+            {
+              type: "text",
+              text: `Memory saved: ${result.slug}.md (type: ${type}, indexed in MEMORY.md${result.indexCreated ? ", index created" : ""})${warn}`,
+            },
+          ],
+          details: { filepath: result.filepath, indexLines: result.indexLines, type },
         };
       } catch (err: any) {
         return {
