@@ -33,6 +33,8 @@ credential stays in them for good.
   by loading it into a local var, using it, then running `unset` (never echo it). Pipe anything that might surface a secret through
   `sed -E 's/(sk-|BSA|fc-|glm-|[A-Za-z0-9_-]{24,})/<REDACTED>/g'`. To find where a key lives, grep the variable
   name or `pass` path, never the value.
+- **Rotating keys:** verify with a live API call using the load-var / use / unset pattern; report only the HTTP status
+  or error type, never the key.
 - If a command's output could contain a secret, don't run it, or redact it. Treat `sk-…`, `BSA…`, `fc-…` and long
   random strings as radioactive.
 
@@ -57,6 +59,11 @@ Context unclear: ask which account. **Never** delete emails, events or Drive fil
 an explicit instruction and confirmed content. Create drafts, not sends. Show the full operation details (recipient,
 subject, body, event) before any write. Any write on the KI account (email, calendar, Drive, Sheets, Docs) needs an
 explicit instruction for that write.
+
+### Writes
+
+When in doubt about any write (files, git, databases, email, calendars, Drive, external services), default to read-only
+and suggest the action for the user's approval.
 
 ### Memory and harness tools
 
