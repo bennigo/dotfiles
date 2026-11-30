@@ -11,6 +11,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { spawn } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -57,40 +58,65 @@ const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const;
 type MemoryType = (typeof MEMORY_TYPES)[number];
 
 const LOCK_TIMEOUT_MS = 5_000;
-const STALE_LOCK_MS = 30_000;
 
 async function withMemoryLock<T>(dir: string, fn: () => T | Promise<T>): Promise<T> {
   const lockPath = path.join(dir, ".lock");
-  const deadline = Date.now() + LOCK_TIMEOUT_MS;
-  for (;;) {
-    let fd: number;
-    try {
-      // H-018: openSync takes flags as a string; an options object throws ERR_INVALID_ARG_VALUE
-      fd = fs.openSync(lockPath, "wx"); // exclusive create
-    } catch (err: any) {
-      if (err.code !== "EEXIST") throw err;
-      // Lock exists: break it if stale (crashed writer), else wait and retry.
-      let stale = false;
-      try {
-        const st = fs.statSync(lockPath);
-        stale = Date.now() - st.mtimeMs > STALE_LOCK_MS;
-      } catch { /* lock vanished; retry */ }
-      if (stale) {
-        try { fs.unlinkSync(lockPath); } catch { /* raced; retry */ }
-        continue;
+  // H-020: share memory.sh's advisory flock on a persistent inode. Never unlink it:
+  // file age/existence says nothing about a held flock. No native npm dependency.
+  // --no-fork execs the holder directly, so EOF (including parent death) or a kill
+  // releases the OS lock without leaving a grandchild holding the descriptor.
+  const child = spawn("flock", [
+    "--exclusive", "--timeout", String(LOCK_TIMEOUT_MS / 1000),
+    "--conflict-exit-code", "75", "--no-fork", lockPath,
+    process.execPath, "-e", 'process.stdout.write("locked\\n"); process.stdin.resume();',
+  ], { stdio: ["pipe", "pipe", "ignore"] });
+
+  let releasing = false;
+  let rejectReady!: (error: Error) => void;
+  let rejectLost!: (error: Error) => void;
+  const lost = new Promise<never>((_resolve, reject) => { rejectLost = reject; });
+  // An early exit can precede the acquisition await; attach a handler immediately.
+  void lost.catch(() => {});
+  const ready = new Promise<void>((resolve, reject) => {
+    rejectReady = reject;
+    let output = "";
+    child.stdout.setEncoding("utf8").on("data", (data: string) => {
+      output += data;
+      if (output === "locked\n") resolve();
+      else if (output.includes("\n") || output.length > 32) {
+        reject(new Error("memory-bridge: invalid flock readiness response"));
       }
-      if (Date.now() > deadline) {
-        throw new Error(`memory-bridge: timed out after ${LOCK_TIMEOUT_MS}ms waiting for ${lockPath}`);
+    });
+    child.once("error", () => reject(new Error("memory-bridge: cannot start flock")));
+    // EPIPE on a failed acquisition must not become an unhandled stream error.
+    child.stdin.on("error", () => {});
+  });
+  const closed = new Promise<void>((resolve) => {
+    child.once("close", (code, signal) => {
+      if (!releasing) {
+        const error = new Error(code === 75
+          ? `memory-bridge: timed out after ${LOCK_TIMEOUT_MS}ms waiting for ${lockPath}`
+          : `memory-bridge: flock holder exited (code ${code}, signal ${signal})`);
+        rejectReady(error);
+        rejectLost(error);
       }
-      await new Promise((r) => setTimeout(r, 50));
-      continue;
-    }
-    try {
-      return await fn();
-    } finally {
-      try { fs.closeSync(fd); } catch { /* ignore */ }
-      try { fs.unlinkSync(lockPath); } catch { /* ignore */ }
-    }
+      resolve();
+    });
+  });
+  // Also bound helper startup (e.g. an executable that never sends readiness).
+  const startupTimer = setTimeout(() => {
+    rejectReady(new Error("memory-bridge: timed out starting flock holder"));
+  }, LOCK_TIMEOUT_MS + 2000);
+  try {
+    await ready;
+    clearTimeout(startupTimer);
+    return await Promise.race([Promise.resolve().then(fn), lost]);
+  } finally {
+    releasing = true;
+    clearTimeout(startupTimer);
+    child.stdin.end();
+    const killTimer = setTimeout(() => { child.kill("SIGKILL"); }, 1000);
+    try { await closed; } finally { clearTimeout(killTimer); }
   }
 }
 
