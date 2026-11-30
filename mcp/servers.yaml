@@ -1,0 +1,95 @@
+# MCP registry — the ONLY hand-edited MCP source (contract C12, H-013).
+# Edit here, then run ~/.dotfiles/mcp/build.sh (dry-run diff) and build.sh --apply.
+# Env: variable NAMES only; values come from the environment or `pass` (C13).
+#
+# targets (generated files):
+#   pi          ~/.dotfiles/pi/.config/pi/agent/mcp.json   (Pi native MCP)
+#   mcp-global  ~/.dotfiles/mcp/.config/mcp/mcp.json       (~/.config/mcp/mcp.json; consumer: pi-mcp-adapter per dotfiles CLAUDE.md — to confirm)
+#   cc-vault    ~/notes/bgovault/.mcp.json                 (Claude Code, vault project scope; gitignored there, so this is its only record)
+# managed: false = recorded for the contract, not generated (~/.claude.json local state, claude.ai connectors).
+
+servers:
+  - name: deepwiki
+    description: AI question-answering over any GitHub repository's documentation
+    harnesses: [pi]
+    scope: global
+    exposure: deferred
+    url: https://mcp.deepwiki.com/mcp
+    targets: {pi: {}, mcp-global: {protocolVersion: auto}}
+
+  - name: chrome-devtools
+    description: Chrome DevTools browser automation for reading JS-heavy pages
+    harnesses: [pi]
+    scope: global
+    exposure: deferred
+    command: npx
+    args: [-y, chrome-devtools-mcp@1.6.0]
+    targets: {pi: {}, mcp-global: {}}
+
+  - name: firecrawl
+    description: Firecrawl web scrape/search/crawl/extract
+    harnesses: [pi]
+    scope: global
+    exposure: deferred
+    command: npx
+    args: [-y, firecrawl-mcp@3.30.0]
+    env: [FIRECRAWL_API_KEY]
+    targets: {pi: {}}
+
+  # ── vault trio (D-007): Claude Code, vault project scope ──
+  - name: zotero
+    description: Zotero library (large tool surface)
+    harnesses: [cc]
+    scope: /home/bgo/notes/bgovault
+    exposure: deferred
+    command: /home/bgo/notes/bgovault/.scripts/zotero-mcp-wrapper.sh
+    args: []
+    targets: {cc-vault: {directTools: true}}
+
+  - name: exa
+    description: Exa web search / crawl / deep research
+    harnesses: [cc]
+    scope: /home/bgo/notes/bgovault
+    exposure: direct
+    type: http
+    url: https://mcp.exa.ai/mcp?tools=web_search_exa,web_search_advanced_exa,crawling_exa,people_search_exa,deep_researcher_start,deep_researcher_check
+    headers: {x-api-key: "!pass show exa/api_key | head -1"}   # a pass command, not a token
+    targets: {cc-vault: {directTools: true}}
+
+  - name: semantic_scholar   # NOT kebab yet (D-018): rename touches ~10 skill/command/allowlist refs, own H-item later
+    description: Semantic Scholar paper search
+    harnesses: [cc]
+    scope: /home/bgo/notes/bgovault
+    exposure: direct
+    command: npx
+    args: ["@xbghc/semanticscholar-mcp"]
+    targets: {cc-vault: {directTools: true}}
+
+  # ── recorded, not generated ──
+  - name: gdrive
+    description: Google Drive (mcp-gdrive, ~/.claude.json per-project, 8 projects — bgovault + 7 under personal/klifur)
+    harnesses: [cc]
+    scope: per-project (~/.claude.json)
+    managed: false
+    account: ki    # benedikt@klifursamband.is (D-018); one OAuth credential set (~/.config/mcp-gdrive) shared by all 8 projects
+    writes: true   # contract §9: needs a matching deny/ask rule in both harnesses (follow-up H-item)
+    env: [GDRIVE_CREDENTIALS_PATH, GDRIVE_OAUTH_PATH]
+
+  - name: gmail
+    description: Gmail (server-gmail-autoauth-mcp, ~/.claude.json per-project, 7 projects)
+    harnesses: [cc]
+    scope: per-project (~/.claude.json)
+    managed: false
+    account: ki    # benedikt@klifursamband.is (D-018); one OAuth credential set (~/.gmail-mcp) shared by all 7 projects
+    writes: true   # contract §9: needs a matching deny/ask rule in both harnesses (follow-up H-item)
+    env: [GMAIL_CREDENTIALS_PATH, GMAIL_OAUTH_PATH]
+
+  - name: claude-ai-connectors
+    description: claude.ai connectors (Gmail, Google Calendar, Google Drive, Atlassian, Firecrawl, Claude Docs, Spotify) — managed in claude.ai, listed for the record
+    harnesses: [cc]
+    scope: global
+    source: connector
+    managed: false
+    account: personal   # bgovedur@gmail.com (claude.ai login)
+    writes: true        # bounded by the shared Google-accounts rules (C11 block)
+

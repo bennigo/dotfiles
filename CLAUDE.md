@@ -69,7 +69,7 @@ architecture guidelines. Subdirectories with their own CLAUDE.md are marked with
 ├── systemd/        # User systemd services (9 units) — see systemd/CLAUDE.md 📄
 ├── docker/         # Docker Engine + compose templates — see docker/CLAUDE.md 📄
 ├── claude-code/    # Claude Code CLI + MCP servers — see claude-code/CLAUDE.md 📄
-├── mcp/            # Global MCP servers (pi-mcp-adapter) — ~/.config/mcp/mcp.json
+├── mcp/            # MCP registry servers.yaml → build.sh → Pi, global and vault configs (C12); ~/.config/mcp/mcp.json
 ├── harness/        # Claude Code ↔ Pi contract (C1–C14) + read-only check — not stowed; see harness/README.md
 ├── agents/         # shared-rules.md → build.sh → <!-- shared --> block in CC + Pi global files (C11) — not stowed
 ├── firefox/        # Multi-profile Firefox + Sway workspace integration — see firefox/CLAUDE.md 📄

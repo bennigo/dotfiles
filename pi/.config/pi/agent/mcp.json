@@ -5,7 +5,7 @@
       "exposure": "deferred",
       "description": "AI question-answering over any GitHub repository's documentation"
     },
-    "chrome_devtools": {
+    "chrome-devtools": {
       "command": "npx",
       "args": [
         "-y",

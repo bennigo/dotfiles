@@ -237,9 +237,9 @@ tools load on demand via tool search, so MCP costs no standing context. (The pi
 author reversed the earlier "no MCP" stance once MCP gained lazy discovery;
 pi 0.99.0 changelog: "today's MCP is not the MCP of the past.")
 
-Current pi config (`~/.config/pi/agent/mcp.json`, 3 servers, all deferred):
+Current pi config (`~/.config/pi/agent/mcp.json`, 3 servers, all deferred — **generated** from `~/.dotfiles/mcp/servers.yaml` by `mcp/build.sh`; never hand-edit):
 - `deepwiki` — repo documentation lookup
-- `chrome_devtools` — browser automation/debugging
+- `chrome-devtools` — browser automation/debugging (renamed from `chrome_devtools`, H-013)
 - `firecrawl` — web scraping
 
 Where a CLI or built-in exists (pg tools for the postgres DBs, `web_search`,
