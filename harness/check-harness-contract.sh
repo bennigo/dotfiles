@@ -176,7 +176,7 @@ REG="$HOME/.dotfiles/mcp/servers.yaml"
 python3 -I - "$REG" "$HOME" <<'PY'
 import json, os, re, sys
 reg_path, home = sys.argv[1], sys.argv[2]
-cfgs = {"mcp(global)": f"{home}/.config/mcp/mcp.json", "pi": f"{home}/.config/pi/agent/mcp.json",
+cfgs = {"pi": f"{home}/.config/pi/agent/mcp.json",
         "cc(vault)": f"{home}/notes/bgovault/.mcp.json", "cc(dotfiles)": f"{home}/.dotfiles/claude-code/.mcp.json",
         "cc(~/.mcp.json)": f"{home}/.mcp.json", "pi(vault)": f"{home}/notes/bgovault/.pi/mcp.json"}
 names = {}
@@ -196,7 +196,7 @@ variants = {k: v for k, v in norm.items() if len(v) > 1}
 for k, v in sorted(variants.items()):
     print(f"  FAIL  name variants for one server: {sorted(v)}"); fails += 1
 # D-023: a server served to both harnesses must give identical tool names. Pi maps '-' to '_', CC keeps '-',
-# so such a name must be [A-Za-z0-9_] only. mcp(global) is legacy (pi-mcp-adapter, not loaded) and is not a harness.
+# so such a name must be [A-Za-z0-9_] only.
 for n, labels in sorted(names.items()):
     in_cc = any(l.startswith("cc(") for l in labels); in_pi = any(l.startswith("pi") for l in labels)
     if in_cc and in_pi and "-" in n:
@@ -272,7 +272,7 @@ PY
 echo "[C13] no literal tokens in MCP configs (counts only, values never printed)"
 tok='(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|BSA[A-Za-z0-9_-]{20,}|fc-[A-Za-z0-9]{20,}|"[A-Za-z0-9_-]{40,}")'
 c13=0
-for f in "$HOME/.config/mcp/mcp.json" "$HOME/.config/pi/agent/mcp.json" "$HOME/notes/bgovault/.mcp.json" "$HOME/.dotfiles/claude-code/.mcp.json" "$HOME/.mcp.json"; do
+for f in "$HOME/.config/pi/agent/mcp.json" "$HOME/notes/bgovault/.mcp.json" "$HOME/.dotfiles/claude-code/.mcp.json" "$HOME/.mcp.json"; do
   [ -f "$f" ] || continue
   n=$(grep -oE "$tok" "$f" | wc -l); [ "$n" -gt 0 ] && { c13=$((c13 + n)); detail "$f: $n token-shaped strings"; }
 done

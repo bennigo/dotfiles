@@ -88,7 +88,7 @@ Claude Code reads AGENTS.md natively (docs: v2.1.277+). Pi reads `CLAUDE.md` or 
 ## 9. MCP configuration
 
 Current state: 6 places, 2 naming styles.
-- `~/.config/mcp/mcp.json` (dotfiles `mcp/`): chrome-devtools, deepwiki
+- ~~`~/.config/mcp/mcp.json` (dotfiles `mcp/`): chrome-devtools, deepwiki~~ retired with `mcp-adapter.json` (H-029; pi-mcp-adapter not loaded)
 - `~/.config/pi/agent/mcp.json`: chrome_devtools, deepwiki, firecrawl
 - vault `.mcp.json` (CC only): exa, semantic_scholar, zotero
 - `~/.claude.json` per-project (untracked local state): gdrive + gmail in 8 projects, 7 of them KI

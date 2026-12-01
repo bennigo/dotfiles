@@ -16,7 +16,6 @@ case "${1:-}" in --apply) apply=1 ;; ""|--dry-run) ;; *) echo "usage: $0 [--dry-
 
 export MCP_REGISTRY="${MCP_REGISTRY:-$here/servers.yaml}"
 export MCP_TARGET_pi="${MCP_TARGET_pi:-$dot/pi/.config/pi/agent/mcp.json=$HOME/.config/pi/agent/mcp.json}"
-export MCP_TARGET_mcp_global="${MCP_TARGET_mcp_global:-$dot/mcp/.config/mcp/mcp.json=$HOME/.config/mcp/mcp.json}"
 export MCP_TARGET_cc_vault="${MCP_TARGET_cc_vault:-$HOME/notes/bgovault/.mcp.json}"
 export MCP_TARGET_pi_vault="${MCP_TARGET_pi_vault:-$HOME/notes/bgovault/.pi/mcp.json}"
 
@@ -41,7 +40,7 @@ def transport(s, target):
     return out
 
 errors = pending = 0
-for target, envkey in (("pi", "MCP_TARGET_pi"), ("mcp-global", "MCP_TARGET_mcp_global"), ("cc-vault", "MCP_TARGET_cc_vault"), ("pi-vault", "MCP_TARGET_pi_vault")):
+for target, envkey in (("pi", "MCP_TARGET_pi"), ("cc-vault", "MCP_TARGET_cc_vault"), ("pi-vault", "MCP_TARGET_pi_vault")):
     src, _, dep = os.environ[envkey].partition("=")
     if dep and os.path.realpath(dep) != os.path.realpath(src):
         print(f"ERROR  {dep} does not resolve to {src} (stow link missing?): refusing", file=sys.stderr); errors += 1; continue
