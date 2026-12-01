@@ -38,7 +38,8 @@ function listMemories(cwd: string): { name: string; description: string; path: s
   if (!fs.existsSync(dir)) return [];
 
   return fs.readdirSync(dir)
-    .filter((f) => f.endsWith(".md"))
+    // H-015: MEMORY*.md indexes/chapters are structure, not recallable entries (even with frontmatter).
+    .filter((f) => f.endsWith(".md") && !f.startsWith("MEMORY"))
     .map((f) => {
       const filepath = path.join(dir, f);
       const content = fs.readFileSync(filepath, "utf-8");

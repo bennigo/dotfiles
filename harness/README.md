@@ -2,6 +2,11 @@
 
 - `HARNESS_CONTRACT.md` — rules both harnesses follow (C1–C14), binding since D-007 (2026-11-30).
 - `check-harness-contract.sh` — read-only test of those rules; prints names and counts only; exit 1 on any FAIL.
+- `test-memory-recall.mjs` — H-015 regression tests for excluding `MEMORY*.md` structure from discovery, recall and startup counts:
+  ```bash
+  node --experimental-strip-types --no-warnings --test harness/test-memory-recall.mjs
+  ```
+  Standalone, temporary HOME only. Loads the real reader and registered recall/startup handlers; only TypeBox schema builders are stubbed. Covers empty/index-only/mixed trees, pre-read exclusion, genuine metadata/fallback names, filters/counts and symlinked memory directories. `PI_BRIDGE_TS` selects a fixture source.
 - `test-memory-lock.mjs` — H-020 regression tests against the actual Pi writer and `memory.sh`, using only a temporary HOME. Included in C6; also run directly:
   ```bash
   node --experimental-strip-types --no-warnings --test harness/test-memory-lock.mjs
