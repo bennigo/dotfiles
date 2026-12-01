@@ -178,7 +178,7 @@ import json, os, re, sys
 reg_path, home = sys.argv[1], sys.argv[2]
 cfgs = {"mcp(global)": f"{home}/.config/mcp/mcp.json", "pi": f"{home}/.config/pi/agent/mcp.json",
         "cc(vault)": f"{home}/notes/bgovault/.mcp.json", "cc(dotfiles)": f"{home}/.dotfiles/claude-code/.mcp.json",
-        "cc(~/.mcp.json)": f"{home}/.mcp.json"}
+        "cc(~/.mcp.json)": f"{home}/.mcp.json", "pi(vault)": f"{home}/notes/bgovault/.pi/mcp.json"}
 names = {}
 for label, p in cfgs.items():
     try: d = json.load(open(p))
@@ -195,6 +195,12 @@ for n in names: norm.setdefault(n.replace("_", "-").lower(), set()).add(n)
 variants = {k: v for k, v in norm.items() if len(v) > 1}
 for k, v in sorted(variants.items()):
     print(f"  FAIL  name variants for one server: {sorted(v)}"); fails += 1
+# D-023: a server served to both harnesses must give identical tool names. Pi maps '-' to '_', CC keeps '-',
+# so such a name must be [A-Za-z0-9_] only. mcp(global) is legacy (pi-mcp-adapter, not loaded) and is not a harness.
+for n, labels in sorted(names.items()):
+    in_cc = any(l.startswith("cc(") for l in labels); in_pi = any(l.startswith("pi") for l in labels)
+    if in_cc and in_pi and "-" in n:
+        print(f"  FAIL  {n}: served to CC and Pi with '-' -> tool names differ (mcp__{n}__ vs mcp__{n.replace('-', '_')}__); use '_' (D-023)"); fails += 1
 if not os.path.exists(reg_path):
     print(f"  FAIL  no registry at {reg_path} ({len(names)} server names across {len(cfgs)+1} configs)"); fails += 1
 else:

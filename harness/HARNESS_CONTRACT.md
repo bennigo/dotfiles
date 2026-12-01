@@ -96,12 +96,14 @@ Current state: 6 places, 2 naming styles.
 - the stale Pi `mcp-cache.json`
 
 - **[C12] One registry, generated configs.** `~/.dotfiles/mcp/servers.yaml` is the only hand-edited MCP source:
-  name (kebab-case, identical in every harness), command, **env var names only**, harnesses (`cc`, `pi`), scope
+  name (identical in every harness and yielding identical tool names: kebab-case for single-harness servers; `[a-z0-9_]` for servers
+  in both CC and Pi, because Pi maps `-` to `_` in tool names while CC keeps `-`; D-023), command, **env var names only**, harnesses (`cc`, `pi`), scope
   (`global` or a project path), `exposure: deferred|direct` (Pi side: `deferred` = loaded through tool search, kept out of
   standing context; large servers such as Zotero are `deferred`), and `account` + `writes: true|false` for Google/KI
   servers. `~/.dotfiles/mcp/build.sh` generates each harness's file. Every server in a harness config must be in the
   registry under the same name, **including the vault `.mcp.json` servers** (exa, semantic_scholar, zotero → scope: vault
-  path). Renaming Pi's underscore names to kebab-case lands together with a Pi restart.
+  path), and the vault `.pi/mcp.json` (Pi's project-scope copy of the trio, H-026). Renaming a single-harness Pi server to kebab-case
+  lands with a Pi `/reload` (H-013).
   claude.ai connectors are listed with `harnesses: [cc]`, `source: connector` for the record.
 - **[C13] No secrets in MCP configs.** No config file contains a literal token (values come from env or `pass`).
   The check counts token-shaped strings and prints no values.
