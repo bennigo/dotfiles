@@ -18,6 +18,7 @@ export MCP_REGISTRY="${MCP_REGISTRY:-$here/servers.yaml}"
 export MCP_TARGET_pi="${MCP_TARGET_pi:-$dot/pi/.config/pi/agent/mcp.json=$HOME/.config/pi/agent/mcp.json}"
 export MCP_TARGET_mcp_global="${MCP_TARGET_mcp_global:-$dot/mcp/.config/mcp/mcp.json=$HOME/.config/mcp/mcp.json}"
 export MCP_TARGET_cc_vault="${MCP_TARGET_cc_vault:-$HOME/notes/bgovault/.mcp.json}"
+export MCP_TARGET_pi_vault="${MCP_TARGET_pi_vault:-$HOME/notes/bgovault/.pi/mcp.json}"
 
 python3 -I - "$apply" <<'PY'
 import difflib, json, os, sys, yaml
@@ -26,20 +27,21 @@ reg = yaml.safe_load(open(os.environ["MCP_REGISTRY"], encoding="utf-8"))["server
 
 def transport(s, target):
     out = {}
-    if "type" in s: out["type"] = s["type"]
+    pi_side = target in ("pi", "pi-vault")
+    if "type" in s and not pi_side: out["type"] = s["type"]  # Pi infers transport from url/command
     if "url" in s: out["url"] = s["url"]
     if "command" in s: out["command"] = s["command"]
-    if "args" in s: out["args"] = list(s["args"])
+    if "args" in s and (s["args"] or not pi_side): out["args"] = list(s["args"])
     if s.get("headers"): out["headers"] = dict(s["headers"])
     if s.get("env"): out["env"] = {n: "${%s}" % n for n in s["env"]}
-    if target == "pi":
+    if pi_side:
         out["exposure"] = s.get("exposure", "deferred")
         if s.get("description"): out["description"] = s["description"]
     out.update((s.get("targets") or {}).get(target) or {})
     return out
 
 errors = pending = 0
-for target, envkey in (("pi", "MCP_TARGET_pi"), ("mcp-global", "MCP_TARGET_mcp_global"), ("cc-vault", "MCP_TARGET_cc_vault")):
+for target, envkey in (("pi", "MCP_TARGET_pi"), ("mcp-global", "MCP_TARGET_mcp_global"), ("cc-vault", "MCP_TARGET_cc_vault"), ("pi-vault", "MCP_TARGET_pi_vault")):
     src, _, dep = os.environ[envkey].partition("=")
     if dep and os.path.realpath(dep) != os.path.realpath(src):
         print(f"ERROR  {dep} does not resolve to {src} (stow link missing?): refusing", file=sys.stderr); errors += 1; continue

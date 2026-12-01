@@ -10,6 +10,7 @@
 # Not covered: ~/.config/pi/agent/mcp-adapter.json (same legacy adapter; not read while the adapter is not loaded).
 # Pi treats names differing only in -/_ as the same server, and tool names map '-' to '_' (mcp__chrome_devtools__*),
 # so a kebab rename does not change Pi tool names; /reload picks it up.
+#   pi-vault    ~/notes/bgovault/.pi/mcp.json              (Pi native MCP, vault project scope; tracked in vault git; H-026)
 #   cc-vault    ~/notes/bgovault/.mcp.json                 (Claude Code, vault project scope; gitignored there, so this is its only record)
 #               directTools and "!command" header values are pi-mcp-adapter features (written when the adapter read this file);
 #               Claude Code ignores directTools and does not run !command in headers (exa header: see H-013 notes).
@@ -43,34 +44,35 @@ servers:
     env: [FIRECRAWL_API_KEY]
     targets: {pi: {}}
 
-  # ── vault trio (D-007): Claude Code, vault project scope ──
+  # ── vault trio (D-007): Claude Code (.mcp.json) AND Pi (.pi/mcp.json), vault project scope (H-026) ──
+  # Names in both harnesses use [a-z0-9_] (D-023): Pi maps '-' to '_' in tool names, CC keeps '-'.
   - name: zotero
-    description: Zotero library (large tool surface)
-    harnesses: [cc]
+    description: "Local Zotero reference library: items, collections, annotations, notes"
+    harnesses: [cc, pi]
     scope: /home/bgo/notes/bgovault
-    exposure: deferred
+    exposure: direct   # live in .pi/mcp.json
     command: /home/bgo/notes/bgovault/.scripts/zotero-mcp-wrapper.sh
     args: []
-    targets: {cc-vault: {directTools: true}}
+    targets: {cc-vault: {directTools: true}, pi-vault: {}}
 
   - name: exa
-    description: Exa web search / crawl / deep research
-    harnesses: [cc]
+    description: Exa semantic web search and full-page crawling
+    harnesses: [cc, pi]
     scope: /home/bgo/notes/bgovault
-    exposure: direct
+    exposure: direct   # live in .pi/mcp.json
     type: http
     url: https://mcp.exa.ai/mcp?tools=web_search_exa,web_search_advanced_exa,crawling_exa,people_search_exa,deep_researcher_start,deep_researcher_check
     headers: {x-api-key: "!pass show exa/api_key | head -1"}   # a pass command, not a token
-    targets: {cc-vault: {directTools: true}}
+    targets: {cc-vault: {directTools: true}, pi-vault: {}}
 
-  - name: semantic_scholar   # NOT kebab yet (D-018): rename touches ~10 skill/command/allowlist refs, own H-item later
-    description: Semantic Scholar paper search
-    harnesses: [cc]
+  - name: semantic_scholar   # underscore on purpose (D-023): served to CC and Pi; keeps tool names identical
+    description: "Scientific literature: DOI resolution, citation graph, author records"
+    harnesses: [cc, pi]
     scope: /home/bgo/notes/bgovault
-    exposure: direct
+    exposure: direct   # live in .pi/mcp.json
     command: npx
     args: ["@xbghc/semanticscholar-mcp"]
-    targets: {cc-vault: {directTools: true}}
+    targets: {cc-vault: {directTools: true}, pi-vault: {}}
 
   # ── recorded, not generated ──
   - name: gdrive
