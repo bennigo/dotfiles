@@ -206,6 +206,49 @@ sys.exit(1 if fails else 0)
 PY
 [ $? -eq 0 ] || fails=$((fails + 1))
 
+# §9 KI boundary (H-021/H-025, D-021): every registry server with account: ki + writes: true lists write_tools;
+# CC global settings must deny write_tools.deny and deny-or-ask write_tools.ask; Pi must deny all of them
+# (Pi auto-approves ask) and deny the credential paths; no CC project may allow them or a node bypass.
+echo "[C12/§9] KI write boundary enforced in both harnesses"
+python3 -I - "$REG" "$HOME" <<'PY'
+import glob, json, os, re, sys, yaml
+reg_path, home = sys.argv[1], sys.argv[2]
+if not os.path.exists(reg_path): print("  SKIP  no registry"); sys.exit(0)
+servers = [s for s in yaml.safe_load(open(reg_path))["servers"] if s.get("account") == "ki" and s.get("writes") is True]
+def load(p):
+    try: return json.load(open(p))
+    except Exception: return {}
+cc = load(f"{home}/.claude/settings.json").get("permissions", {})
+pi = load(f"{home}/.config/pi/agent/extensions/pi-permission-system/config.json").get("permission", {})
+pi_rule = lambda k: (pi.get("mcp") or {}).get(k) or pi.get(k)
+fails = 0
+def bad(msg):
+    global fails; print(f"  FAIL  {msg}"); fails += 1
+for s in servers:
+    n, wt = s["name"], s.get("write_tools") or {}
+    if not (wt.get("deny") or wt.get("ask")): bad(f"{n}: account ki + writes true but no write_tools in registry"); continue
+    pi_n = re.sub(r"[^A-Za-z0-9_]", "_", n)  # Pi tool names map non-[A-Za-z0-9_] to _
+    for t in wt.get("deny", []):
+        if f"mcp__{n}__{t}" not in cc.get("deny", []): bad(f"CC: mcp__{n}__{t} not denied")
+    for t in wt.get("ask", []):
+        k = f"mcp__{n}__{t}"
+        if k not in cc.get("ask", []) and k not in cc.get("deny", []): bad(f"CC: {k} neither ask nor deny")
+    missing_pi = [t for t in wt.get("deny", []) + wt.get("ask", []) if pi_rule(f"mcp__{pi_n}__{t}") != "deny"]
+    if missing_pi: bad(f"Pi: {len(missing_pi)} {n} write tools not denied (H-025)")
+    # no project-level allow of a write tool or a node bypass using the server's install
+    projects = list((load(f"{home}/.claude.json").get("projects") or {}).keys())
+    for f in (g for p in projects for g in glob.glob(f"{p}/.claude/settings*.json")):
+        allow = (load(f).get("permissions") or {}).get("allow") or []
+        hits = [a for a in allow if any(a in (f"mcp__{n}__{t}", f"mcp__{n}__*", f"mcp__{n}") for t in wt.get("deny", []) + wt.get("ask", []))
+                or re.search(rf"NODE_PATH=\S*mcp-{re.escape(n)}\b", a)]
+        if hits: bad(f"{f.replace(home, '~')}: {len(hits)} allow rule(s) bypass the {n} boundary")
+for cred in ("~/.gmail-mcp/**", "~/.config/mcp-gdrive/*.json"):
+    if (pi.get("path") or {}).get(cred) != "deny": bad(f"Pi: path {cred} not denied (H-025)")
+if not fails: print(f"  PASS  {len(servers)} KI write server(s): CC deny/ask + Pi deny + no project bypass")
+sys.exit(1 if fails else 0)
+PY
+[ $? -eq 0 ] || fails=$((fails + 1))
+
 echo "[C13] no literal tokens in MCP configs (counts only, values never printed)"
 tok='(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|BSA[A-Za-z0-9_-]{20,}|fc-[A-Za-z0-9]{20,}|"[A-Za-z0-9_-]{40,}")'
 c13=0

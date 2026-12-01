@@ -79,7 +79,7 @@ servers:
     scope: per-project (~/.claude.json)
     managed: false
     account: ki    # benedikt@klifursamband.is (D-018); one OAuth credential set (~/.config/mcp-gdrive) shared by all 8 projects
-    writes: true   # contract §9: needs a matching deny/ask rule in both harnesses (follow-up H-item)
+    writes: false  # D-021: only tool is `search`, OAuth scope drive.readonly
     env: [GDRIVE_CREDENTIALS_PATH, GDRIVE_OAUTH_PATH]
 
   - name: gmail
@@ -88,7 +88,12 @@ servers:
     scope: per-project (~/.claude.json)
     managed: false
     account: ki    # benedikt@klifursamband.is (D-018); one OAuth credential set (~/.gmail-mcp) shared by all 7 projects
-    writes: true   # contract §9: needs a matching deny/ask rule in both harnesses (follow-up H-item)
+    writes: true   # scope gmail.modify + gmail.settings.basic
+    # KI boundary (contract §9, D-021). The check verifies: CC global settings deny/ask mcp__gmail__<tool>;
+    # Pi pi-permission-system denies all of them (Pi auto-approves ask). Reads stay allowed.
+    write_tools:
+      deny: [send_email, delete_email, batch_delete_emails, delete_filter, delete_label]
+      ask: [draft_email, modify_email, batch_modify_emails, create_filter, create_filter_from_template, create_label, update_label, get_or_create_label]
     env: [GMAIL_CREDENTIALS_PATH, GMAIL_OAUTH_PATH]
 
   - name: claude-ai-connectors
