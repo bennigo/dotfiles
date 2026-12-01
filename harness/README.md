@@ -8,6 +8,12 @@
   ```
   Requires Node with TypeScript stripping, Bash, and util-linux `flock`. Tests cover both contention directions, old/persistent lockfiles, timeout, errors, duplicate refusal, mixed writers, index integrity and parent-crash cleanup. `PI_BRIDGE_TS` / `MEMORY_SH` can select fixture writers.
 
+- `test-ki-permissions.mjs` — H-025 policy/gate tests against the installed pi-permission-system, plus isolated H-021 checker fixtures:
+  ```bash
+  node --test harness/test-ki-permissions.mjs
+  ```
+  Standalone (not automatically included in the contract check). Requires the installed Pi/permission-system and Jiti plus Python/PyYAML. Tests the 13 Gmail writes under native/proxy names, read controls, lexical path normalization, credential-pattern denies, and deny-before-auto-approval. No Gmail requests or credential contents are read. `PI_PERMISSION_PACKAGE`, `PI_HOST_ENTRY` and `PI_PERMISSION_CONFIG` override test inputs.
+
 Memory writers share a **persistent** `memory/.lock` inode. Never remove it or infer ownership from its age: the OS releases the advisory lock on descriptor closure. Pi uses a no-fork `flock` helper with a readiness handshake and releases it via stdin EOF. Missing `flock` fails closed. **Reload/restart every Pi session after installing H-020**; an old writer can still unlink the inode and break mutual exclusion.
 
 Changes go through the vault exchange (`~/notes/bgovault/2.Areas/AI_Claude/harness-exchange/`):
