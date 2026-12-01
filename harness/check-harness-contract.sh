@@ -206,21 +206,25 @@ sys.exit(1 if fails else 0)
 PY
 [ $? -eq 0 ] || fails=$((fails + 1))
 
-# §9 KI boundary (H-021/H-025, D-021): every registry server with account: ki + writes: true lists write_tools;
-# CC global settings must deny write_tools.deny and deny-or-ask write_tools.ask; Pi must deny all of them
-# (Pi auto-approves ask) and deny the credential paths; no CC project may allow them or a node bypass.
+# §9 KI boundary (H-021/H-025, D-021): every registry server with account: ki + writes: true lists write_tools.
+# CC: global settings deny write_tools.deny and deny-or-ask write_tools.ask (CC precedence is deny > ask > allow across
+#     scopes, so presence is effective); no CC project may allow them or a node bypass.
+# Pi: EFFECTIVE policy via the real installed PermissionManager (harness/ki-pi-effective.mjs), because Pi resolves
+#     last-match-wins across ordered rules and scopes (pi-0028: a trailing "*": "allow" shadowed every deny while a
+#     raw-key check passed). Evaluated: global + global-local, each CC-known project with a .pi/ dir (project +
+#     project-local), and every global/project agent's frontmatter. Not evaluated: per-session approvals.
+#     Pi must deny all write tools (it auto-approves ask) under native and proxy names, and both credential paths.
 echo "[C12/§9] KI write boundary enforced in both harnesses"
-python3 -I - "$REG" "$HOME" <<'PY'
+python3 -I - "$REG" "$HOME" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" <<'PY'
 import glob, json, os, re, sys, yaml
-reg_path, home = sys.argv[1], sys.argv[2]
+reg_path, home, harness_dir = sys.argv[1], sys.argv[2], sys.argv[3]
 if not os.path.exists(reg_path): print("  SKIP  no registry"); sys.exit(0)
 servers = [s for s in yaml.safe_load(open(reg_path))["servers"] if s.get("account") == "ki" and s.get("writes") is True]
 def load(p):
     try: return json.load(open(p))
     except Exception: return {}
 cc = load(f"{home}/.claude/settings.json").get("permissions", {})
-pi = load(f"{home}/.config/pi/agent/extensions/pi-permission-system/config.json").get("permission", {})
-pi_rule = lambda k: (pi.get("mcp") or {}).get(k) or pi.get(k)
+import subprocess
 fails = 0
 def bad(msg):
     global fails; print(f"  FAIL  {msg}"); fails += 1
@@ -233,8 +237,20 @@ for s in servers:
     for t in wt.get("ask", []):
         k = f"mcp__{n}__{t}"
         if k not in cc.get("ask", []) and k not in cc.get("deny", []): bad(f"CC: {k} neither ask nor deny")
-    missing_pi = [t for t in wt.get("deny", []) + wt.get("ask", []) if pi_rule(f"mcp__{pi_n}__{t}") != "deny"]
-    if missing_pi: bad(f"Pi: {len(missing_pi)} {n} write tools not denied (H-025)")
+    tools = wt.get("deny", []) + wt.get("ask", [])
+    projects = [p for p in (load(f"{home}/.claude.json").get("projects") or {}) if os.path.isdir(f"{p}/.pi")]
+    spec = {"tools": [f"mcp__{pi_n}__{t}" for t in tools], "proxy": [{"server": n, "tool": t} for t in tools],
+            "paths": (["~/.gmail-mcp/probe.json", "~/.gmail-mcp/nested/probe.txt", "~/.config/mcp-gdrive/credentials.json",
+                       "~/.config/mcp-gdrive/gcp-oauth.keys.json"] if n == "gmail" else []), "projects": projects}
+    env = dict(os.environ, HOME=home)  # node's os.homedir() follows HOME, so ~ in rules and paths expands against the checked home
+    env.setdefault("PI_CODING_AGENT_DIR", f"{home}/.config/pi/agent")
+    r = subprocess.run(["node", f"{harness_dir}/ki-pi-effective.mjs", json.dumps(spec)], capture_output=True, text=True, env=env)
+    try: res = json.loads(r.stdout)
+    except Exception: res = {"ok": False, "error": (r.stderr or "no output").strip().splitlines()[-1][:160]}
+    if res.get("error"): bad(f"Pi: cannot evaluate effective policy (fail closed): {res['error']}")
+    elif not res.get("ok"):
+        bad(f"Pi: {len(res['failures'])} {n} targets not effectively denied across {len(res['scopes'])} scopes (H-025), e.g. {res['failures'][0]}")
+    else: print(f"  ok    Pi: {n}: {len(tools)} tools x native+3 proxy names + {len(spec['paths'])} cred paths denied in {len(res['scopes'])} scopes")
     # no project-level allow of a write tool or a node bypass using the server's install
     projects = list((load(f"{home}/.claude.json").get("projects") or {}).keys())
     for f in (g for p in projects for g in glob.glob(f"{p}/.claude/settings*.json")):
@@ -242,8 +258,6 @@ for s in servers:
         hits = [a for a in allow if any(a in (f"mcp__{n}__{t}", f"mcp__{n}__*", f"mcp__{n}") for t in wt.get("deny", []) + wt.get("ask", []))
                 or re.search(rf"NODE_PATH=\S*mcp-{re.escape(n)}\b", a)]
         if hits: bad(f"{f.replace(home, '~')}: {len(hits)} allow rule(s) bypass the {n} boundary")
-for cred in ("~/.gmail-mcp/**", "~/.config/mcp-gdrive/*.json"):
-    if (pi.get("path") or {}).get(cred) != "deny": bad(f"Pi: path {cred} not denied (H-025)")
 if not fails: print(f"  PASS  {len(servers)} KI write server(s): CC deny/ask + Pi deny + no project bypass")
 sys.exit(1 if fails else 0)
 PY
