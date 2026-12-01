@@ -119,42 +119,90 @@ test('deny blocks before actual auto-approval; control ask is genuinely auto-app
 
 // Exercise the exact Python section added by H-021, with fake settings/projects.
 const checker = fs.readFileSync(path.join(root, 'check-harness-contract.sh'), 'utf8');
-const section = checker.slice(checker.indexOf('# §9 KI boundary'));
-const python = section.match(/python3 -I - "\$REG" "\$HOME" <<'PY'\n([\s\S]*?)\nPY\n/);
+const marker = checker.indexOf('# §9 KI boundary');
+assert.ok(marker >= 0, 'H021 check section marker must exist');
+// Extract the section's heredoc, not its argument list: H-021 now also passes harness_dir.
+const python = checker.slice(marker).match(/<<'PY'\n([\s\S]*?)\nPY\n/);
 assert.ok(python, 'H021 check section must be identifiable');
-function contractFixture(name, mutate = () => {}) {
+function contractFixture(name, mutate = () => {}, envOverrides = {}) {
   const home = path.join(tmp, name), project = path.join(home, 'project');
+  const fixtureAgent = path.join(home, '.config/pi/agent');
+  fs.mkdirSync(fixtureAgent, { recursive: true });
+  // Borrow only installed code, never real policy or credentials. The subprocess
+  // has its own HOME/agent dir and no real global-local/project/agent overrides.
+  for (const directory of ['npm', 'install']) {
+    fs.symlinkSync(path.join(agentDir, directory), path.join(fixtureAgent, directory));
+  }
+  fs.mkdirSync(path.join(project, '.pi'), { recursive: true });
   const cc = { permissions: {
     deny: gmail.write_tools.deny.map((t) => `mcp__gmail__${t}`),
     ask: gmail.write_tools.ask.map((t) => `mcp__gmail__${t}`),
   } };
   const pi = structuredClone(config), local = { permissions: { allow: [] } };
-  mutate({ cc, pi, local });
   const files = {
     '.claude/settings.json': cc,
     '.config/pi/agent/extensions/pi-permission-system/config.json': pi,
     '.claude.json': { projects: { [project]: {} } },
     'project/.claude/settings.local.json': local,
   };
+  mutate({ cc, pi, local, files });
   for (const [relative, value] of Object.entries(files)) {
     const p = path.join(home, relative); fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p, JSON.stringify(value));
+    fs.writeFileSync(p, typeof value === 'string' ? value : JSON.stringify(value));
   }
-  return spawnSync('python3', ['-I', '-', registryPath, home], { input: python[1], encoding: 'utf8' });
+  return spawnSync('python3', ['-I', '-', registryPath, home, root], {
+    input: python[1], encoding: 'utf8',
+    env: { ...process.env, HOME: home, PI_CODING_AGENT_DIR: fixtureAgent,
+      PI_PERMISSION_PACKAGE: installed, PI_HOST_ENTRY: hostEntry, ...envOverrides },
+  });
 }
 
-test('H021 checker accepts complete fixture and rejects absent CC deny/ask, Pi deny and credential deny', () => {
+test('H021 checker judges effective policy: valid/redundant denies pass; gaps, shadowing and later scopes fail', () => {
   const good = contractFixture('complete');
   assert.equal(good.status, 0, good.stdout + good.stderr);
-  for (const [name, mutate] of [
-    ['cc-deny-gap', ({ cc }) => cc.permissions.deny.shift()],
-    ['cc-ask-gap', ({ cc }) => cc.permissions.ask.shift()],
-    ['pi-deny-gap', ({ pi }) => delete pi.permission.mcp.mcp__gmail__send_email],
-    ['pi-path-gap', ({ pi }) => delete pi.permission.path['~/.gmail-mcp/**']],
+  assert.match(good.stdout, /denied in 2 scopes/, 'both global and fixture project must be evaluated');
+  // Native targets also include qualified aliases. Removing a redundant exact
+  // key is no longer a policy gap; all equivalent grants must be considered.
+  const redundant = contractFixture('redundant-native-key', ({ pi }) => delete pi.permission.mcp.mcp__gmail__send_email);
+  assert.equal(redundant.status, 0, redundant.stdout + redundant.stderr);
+  for (const [name, expected, mutate] of [
+    ['cc-deny-gap', /send_email not denied/, ({ cc }) => cc.permissions.deny.shift()],
+    ['cc-ask-gap', /draft_email neither ask nor deny/, ({ cc }) => cc.permissions.ask.shift()],
+    ['pi-deny-gap', /send_email → allow/, ({ pi }) => {
+      for (const key of ['mcp__gmail__send_email', 'gmail:send_email', 'gmail_send_email']) delete pi.permission.mcp[key];
+    }],
+    ['pi-proxy-gap', /proxy .*gmail_send_email.* → allow/, ({ pi }) => delete pi.permission.mcp.gmail_send_email],
+    ['pi-path-gap', /path_read .*gmail-mcp\/probe.json → allow/, ({ pi }) => delete pi.permission.path['~/.gmail-mcp/**']],
+    ['pi-trailing-allow', /send_email → allow/, ({ pi }) => {
+      delete pi.permission.mcp['*']; pi.permission.mcp['*'] = 'allow';
+    }],
+    ['pi-shadowed-path', /path_read .*gmail-mcp\/probe.json → allow/, ({ pi }) => {
+      pi.permission.path['~/.gmail-mcp/*'] = 'allow';
+    }],
+    ['pi-shadowed-gdrive-path', /path_read .*mcp-gdrive\/credentials.json → allow/, ({ pi }) => {
+      pi.permission.path['~/.config/mcp-gdrive/*'] = 'allow';
+    }],
+    ...[
+      '.config/pi/agent/extensions/pi-permission-system/config.local.json',
+      'project/.pi/extensions/pi-permission-system/config.json',
+      'project/.pi/extensions/pi-permission-system/config.local.json',
+    ].map((relative, index) => [`later-config-${index}`, /send_email → allow/, ({ files }) => {
+      files[relative] = { permission: { mcp: 'allow' } };
+    }]),
+    ...[
+      '.config/pi/agent/agents/h021-override.md',
+      'project/.pi/agents/h021-override.md',
+    ].map((relative, index) => [`later-agent-${index}`, /agent:h021-override: .*send_email → allow/, ({ files }) => {
+      files[relative] = '---\npermission:\n  mcp: allow\n---\n';
+    }]),
   ]) {
     const result = contractFixture(name, mutate);
-    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(result.status, 1, `${name}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, expected, `${name} must fail for its policy gap, not a broken fixture/loader`);
   }
+  const unloadable = contractFixture('manager-unloadable', () => {}, { PI_PERMISSION_PACKAGE: path.join(tmp, 'missing-package') });
+  assert.equal(unloadable.status, 1, unloadable.stdout + unloadable.stderr);
+  assert.match(unloadable.stdout, /cannot evaluate effective policy \(fail closed\)/);
 });
 
 test('H021 checker rejects exact/wildcard project Gmail write allows and the known node bypass', () => {
@@ -162,5 +210,7 @@ test('H021 checker rejects exact/wildcard project Gmail write allows and the kno
     'Bash(NODE_PATH=~/.config/mcp-gmail/server/node_modules node:*)'].entries()) {
     const result = contractFixture(`project-bypass-${index}`, ({ local }) => local.permissions.allow.push(rule));
     assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /allow rule\(s\) bypass the gmail boundary/, 'must detect the project allow, not a loader failure');
+    assert.match(result.stdout, /denied in 2 scopes/, 'effective Pi policy must still pass in this CC-only negative case');
   }
 });
