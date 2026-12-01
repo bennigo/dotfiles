@@ -11,8 +11,9 @@
 # so a kebab rename does not change Pi tool names; /reload picks it up.
 #   pi-vault    ~/notes/bgovault/.pi/mcp.json              (Pi native MCP, vault project scope; tracked in vault git; H-026)
 #   cc-vault    ~/notes/bgovault/.mcp.json                 (Claude Code, vault project scope; gitignored there, so this is its only record)
-#               directTools and "!command" header values are pi-mcp-adapter features (written when the adapter read this file);
-#               Claude Code ignores directTools and does not run !command in headers (exa header: see H-013 notes).
+#               directTools is a pi-mcp-adapter leftover that Claude Code ignores. Claude Code sends `headers` values verbatim
+#               (no !command), so a pass-backed header uses `headersHelper` (mcp/pass-headers.sh; H-028). Pi native resolves
+#               `!command` header values itself (Pi docs/mcp.md). A target override of null drops a key for that target.
 # managed: false = recorded for the contract, not generated (~/.claude.json local state, claude.ai connectors).
 
 servers:
@@ -62,7 +63,9 @@ servers:
     type: http
     url: https://mcp.exa.ai/mcp?tools=web_search_exa,web_search_advanced_exa,crawling_exa,people_search_exa,deep_researcher_start,deep_researcher_check
     headers: {x-api-key: "!pass show exa/api_key | head -1"}   # a pass command, not a token
-    targets: {cc-vault: {directTools: true}, pi-vault: {}}
+    targets:
+      cc-vault: {directTools: true, headers: null, headersHelper: "~/.dotfiles/mcp/pass-headers.sh x-api-key exa/api_key"}
+      pi-vault: {}
 
   - name: semantic_scholar   # underscore on purpose (D-023): served to CC and Pi; keeps tool names identical
     description: "Scientific literature: DOI resolution, citation graph, author records"

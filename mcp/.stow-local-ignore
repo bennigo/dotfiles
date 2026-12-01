@@ -1,3 +1,4 @@
 ^/servers\.yaml$
 ^/build\.sh$
 ^/\.stow-local-ignore$
+^/pass-headers\.sh$
