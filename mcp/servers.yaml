@@ -4,10 +4,9 @@
 #
 # targets (generated files):
 #   pi          ~/.dotfiles/pi/.config/pi/agent/mcp.json   (Pi native MCP)
-#   mcp-global  ~/.dotfiles/mcp/.config/mcp/mcp.json       (~/.config/mcp/mcp.json; LEGACY: read only by pi-mcp-adapter, which is installed
-#               but not in Pi settings.packages, so currently nobody reads it. Pi native MCP reads only ~/.pi/agent/mcp.json
-#               (here ~/.config/pi/agent/mcp.json) and project .pi/mcp.json — Pi docs/mcp.md, pi 1.6.0)
-# Not covered: ~/.config/pi/agent/mcp-adapter.json (same legacy adapter; not read while the adapter is not loaded).
+#   (mcp-global, ~/.config/mcp/mcp.json, and ~/.config/pi/agent/mcp-adapter.json were retired in H-029: they were read only by
+#   pi-mcp-adapter, which is not loaded. Pi native MCP reads only ~/.pi/agent/mcp.json (here ~/.config/pi/agent/mcp.json)
+#   and project .pi/mcp.json — Pi docs/mcp.md, pi 1.6.0)
 # Pi treats names differing only in -/_ as the same server, and tool names map '-' to '_' (mcp__chrome_devtools__*),
 # so a kebab rename does not change Pi tool names; /reload picks it up.
 #   pi-vault    ~/notes/bgovault/.pi/mcp.json              (Pi native MCP, vault project scope; tracked in vault git; H-026)
@@ -23,7 +22,7 @@ servers:
     scope: global
     exposure: deferred
     url: https://mcp.deepwiki.com/mcp
-    targets: {pi: {}, mcp-global: {protocolVersion: auto}}
+    targets: {pi: {}}
 
   - name: chrome-devtools
     description: Chrome DevTools browser automation for reading JS-heavy pages
@@ -32,7 +31,7 @@ servers:
     exposure: deferred
     command: npx
     args: [-y, chrome-devtools-mcp@1.6.0]
-    targets: {pi: {}, mcp-global: {}}
+    targets: {pi: {}}
 
   - name: firecrawl
     description: Firecrawl web scrape/search/crawl/extract
