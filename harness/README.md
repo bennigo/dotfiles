@@ -19,6 +19,13 @@
   ```
   Standalone (not automatically included in the contract check). Requires the installed Pi/permission-system and Jiti plus Python/PyYAML. Tests the 13 Gmail writes under native/proxy names, read controls, lexical path normalization, credential-pattern denies, and deny-before-auto-approval. No Gmail requests or credential contents are read. `PI_PERMISSION_PACKAGE`, `PI_HOST_ENTRY` and `PI_PERMISSION_CONFIG` override test inputs.
 
+- `ki-pi-effective.mjs` — used by the `[C12/§9]` check (H-021, pi-0028): evaluates Pi's **effective** policy for the KI write
+  boundary with the real installed `PermissionManager` (last-match-wins across ordered rules and scopes: global, global-local,
+  each known project with `.pi/`, every global/project agent). Fails closed (exit 2) if the manager cannot be loaded.
+- `test-ki-check.sh` — H-021 regression for that check: runs the exact `[C12/§9]` section against isolated fixtures (deployed
+  config passes; a trailing `"*": "allow"`, shadowed credential paths, a missing proxy-name deny, CC deny/ask gaps, project
+  bypasses and an unloadable manager all fail). `./harness/test-ki-check.sh`
+
 Memory writers share a **persistent** `memory/.lock` inode. Never remove it or infer ownership from its age: the OS releases the advisory lock on descriptor closure. Pi uses a no-fork `flock` helper with a readiness handshake and releases it via stdin EOF. Missing `flock` fails closed. **Reload/restart every Pi session after installing H-020**; an old writer can still unlink the inode and break mutual exclusion.
 
 Changes go through the vault exchange (`~/notes/bgovault/2.Areas/AI_Claude/harness-exchange/`):
