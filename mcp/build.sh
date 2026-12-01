@@ -37,6 +37,9 @@ def transport(s, target):
         out["exposure"] = s.get("exposure", "deferred")
         if s.get("description"): out["description"] = s["description"]
     out.update((s.get("targets") or {}).get(target) or {})
+    out = {k: v for k, v in out.items() if v is not None}  # a target override of null drops a key (H-028)
+    if "headersHelper" in out:  # CC expands neither $HOME nor ${HOME} there; the generated file is machine-local
+        out["headersHelper"] = os.path.expanduser(out["headersHelper"])
     return out
 
 errors = pending = 0
