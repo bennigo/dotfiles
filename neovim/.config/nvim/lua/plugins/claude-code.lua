@@ -7,11 +7,17 @@ return {
     enabled = true,
     event = "VeryLazy",
     config = function()
+      -- Optional herdr-pane mode (:ClaudeHerdr / NVIM_CLAUDE_HERDR=1); the
+      -- provider delegates to the normal Snacks float while that mode is off.
+      local claude_herdr = require("user.claude_herdr")
+      claude_herdr.setup()
+
       require("claudecode").setup({
         -- Optional: Configure Claude Code settings here
         -- server_address = "127.0.0.1:8080", -- Default WebSocket server address
         -- auto_start_server = true, -- Automatically start the WebSocket server
         terminal = {
+          provider = claude_herdr.provider,
           -- Split window configuration (commented out)
           -- split_side = "right",
           -- split_width_percentage = 0.47,
@@ -87,6 +93,10 @@ return {
           return
         end
         vim.fn.setreg("+", text)
+        if claude_herdr.active() and claude_herdr.paste(text) then
+          vim.notify("Prompt pasted into Claude Code (herdr pane)", vim.log.levels.INFO)
+          return
+        end
         vim.cmd("ClaudeCodeFocus")
         vim.defer_fn(function()
           local chan = get_claude_terminal_chan()
