@@ -310,7 +310,7 @@ This configuration extends LazyVim rather than replacing it:
 ### File Navigation & Search (4 plugins)
 
 - **snacks.picker**: Primary picker (LazyVim `snacks_picker` extra)
-- **fzf-lua**: Kept for obsidian.nvim/footnote_nav/codecompanion (extend-fzf.lua); the fzf *extra* is not enabled
+- **fzf-lua**: Kept for codecompanion (extend-fzf.lua); obsidian + footnote_nav moved to snacks.picker 2026-12-02; the fzf *extra* is not enabled
 - **harpoon**: Quick file bookmarking (extend-harpoon.lua)
 - **mini.files**: Modern file browser (extend-mini-files.lua)
 
