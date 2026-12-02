@@ -21,7 +21,7 @@ local function setup()
     -- Only intended to be used for plugin development / debugging
     log_runtime = false,
     -- Filetypes this plugin will run on
-    file_types = { "markdown", "rmd", "Avante", "codecompanion" },
+    file_types = { "markdown", "rmd", "codecompanion" },
 
     heading = {
       enabled = true,
@@ -127,7 +127,7 @@ return {
   "MeanderingProgrammer/render-markdown.nvim",
   enabled = true,
   -- opts = {},
-  ft = { "markdown", "rmd", "Avante", "codecompanion" },
+  ft = { "markdown", "rmd", "codecompanion" },
   cmd = { "RenderMarkdown" },
   -- main = "render-markdown",
   -- name = "render-markdown", -- Only needed if you have another plugin named markdown.nvim
