@@ -52,6 +52,7 @@
 | `vpn-public` | Public VPN client with backend dispatch (VPN Gate active, Mullvad placeholder); subcommands: `up <CC>`, `down`, `status`, `list`, `refresh`, `backend`. Uses NetworkManager via nmcli; refuses to run when work `openconnect` is active |
 | `vpn-public-menu` | Rofi country picker that calls `vpn-public list` (backend-agnostic) and dispatches `up <CC>` |
 | `vpn-vedur` | Work Cisco AnyConnect connector (openconnect + expect, password from `pass`) |
+| `mount-ananas` | CIFS mounts from `ananas.vedur.is`; local tree mirrors the server (`\\ananas.vedur.is\vinnugogn\x` → `~/mnt/ananas/vinnugogn/x`). Mounts the whole share by default (fewest mount points), falls back to the exact path. `[up] [--rw] [--exact] [PATH]`, `down [PATH]`, `status`, `path PATH` (UNC → local). No credentials file: password from `pass accounts/bgo` piped via stdin into `PASSWD` for `mount.cifs`. Needs `cifs-utils` + vpn-vedur |
 
 ### Sync / Dotfiles
 | Script | Purpose |

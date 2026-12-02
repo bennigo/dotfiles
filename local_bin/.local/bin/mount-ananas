@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# Mount SMB shares from ananas.vedur.is (kernel CIFS) WITHOUT a credentials file.
+#
+# Layout: the local tree MIRRORS the server, so a server path always maps to the
+# same local path no matter which level is actually mounted:
+#   \\ananas.vedur.is\vinnugogn\ofanflod\gogn  ->  ~/mnt/ananas/vinnugogn/ofanflod/gogn
+# By default the whole SHARE (first path component) is mounted — fewest mount
+# points. If the share root is not permitted, the exact requested path is mounted
+# instead, at its mirrored location.
+#
+# Password: read from pass (accounts/bgo, first line — same entry as vpn-vedur),
+# piped over stdin into the root shell running mount.cifs, which reads it from
+# the PASSWD env var. Never in argv (ps), a file, or shell history.
+#
+# Usage:
+#   mount-ananas [up] [--rw] [--exact] [PATH]  # default PATH: vinnugogn
+#   mount-ananas down [PATH]                   # no PATH: unmount everything
+#   mount-ananas status
+#   mount-ananas path PATH                     # print local path for a server path
+#
+# PATH may be a UNC path (\\ananas.vedur.is\share\dir, quote it!), an
+# smb://ananas.vedur.is/share/dir URL, or just share/dir.
+#
+# Env overrides: ANANAS_USER, ANANAS_DOMAIN (default VI), ANANAS_BASE,
+#                ANANAS_PASS_ENTRY
+set -euo pipefail
+
+HOST="ananas.vedur.is"
+DEFAULT_SHARE="vinnugogn"
+BASE="${ANANAS_BASE:-$HOME/mnt/ananas}"
+DOMAIN="${ANANAS_DOMAIN:-VI}"
+PASS_ENTRY="${ANANAS_PASS_ENTRY:-accounts/bgo}"
+
+die() { printf 'mount-ananas: %s\n' "$*" >&2; exit 1; }
+
+# Normalize any server-path spelling to "share/dir/sub" (no leading/trailing /).
+normalize() {
+  local p="$1"
+  p="${p//\\//}"                    # backslashes -> slashes
+  p="${p#smb:}"
+  while [[ "$p" == /* ]]; do p="${p#/}"; done
+  p="${p#"$HOST"/}"; [[ "$p" == "$HOST" ]] && p=""
+  p="${p#ananas/}"                  # short hostname too
+  while [[ "$p" == */ ]]; do p="${p%/}"; done
+  while [[ "$p" == *//* ]]; do p="${p//\/\//\/}"; done
+  printf '%s' "$p"
+}
+
+# Active ananas mounts under BASE, one target per line.
+mounts() {
+  findmnt -rn -t cifs -o TARGET,SOURCE 2>/dev/null \
+    | awk -v base="$BASE" -v host="//$HOST/" \
+        '($1 == base || index($1, base"/") == 1) && index($2, host) == 1 { print $1 }' \
+    | sed 's/\\x20/ /g'
+}
+
+# Mount that already contains local path $1 (exact or ancestor), if any.
+covering_mount() {
+  local want="$1" m
+  while IFS= read -r m; do
+    [[ -n "$m" ]] || continue
+    if [[ "$want" == "$m" || "$want" == "$m"/* ]]; then printf '%s' "$m"; return 0; fi
+  done < <(mounts)
+  return 1
+}
+
+# Remove empty mirror directories left behind, up to (not including) BASE.
+prune() {
+  local d="$1"
+  while [[ "$d" == "$BASE"/* ]] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
+}
+
+do_mount() { # remote local opts
+  pass show "$PASS_ENTRY" | head -1 | sudo sh -c '
+    IFS= read -r PASSWD; export PASSWD
+    exec mount -t cifs "$1" "$2" -o "$3"
+  ' sh "//$HOST/$1" "$2" "$3"
+}
+
+cmd="up"
+case "${1:-}" in
+  up | down | status | path) cmd="$1"; shift ;;
+esac
+
+case "$cmd" in
+  path)
+    [[ -n "${1:-}" ]] || die "usage: mount-ananas path PATH"
+    printf '%s/%s\n' "$BASE" "$(normalize "$1")"
+    exit 0
+    ;;
+  status)
+    list=$(mounts)
+    if [[ -z "$list" ]]; then echo "no ananas mounts under $BASE"; exit 0; fi
+    while IFS= read -r m; do
+      findmnt -n -o TARGET,SOURCE,FSTYPE -T "$m" | awk '{ printf "%-50s %s\n", $1, $2 }'
+      opts=$(findmnt -n -o OPTIONS -T "$m")
+      printf '    %s\n' "$(grep -oE '^(ro|rw)' <<<"$opts"), $(grep -oE 'vers=[^,]+' <<<"$opts")"
+    done <<<"$list"
+    exit 0
+    ;;
+  down)
+    if [[ -n "${1:-}" ]]; then
+      local_path="$BASE/$(normalize "$1")"
+      m=$(covering_mount "$local_path") || { echo "not mounted: $local_path"; exit 0; }
+      targets="$m"
+    else
+      targets=$(mounts)
+      [[ -n "$targets" ]] || { echo "no ananas mounts under $BASE"; exit 0; }
+    fi
+    # Deepest first so nested mounts unmount cleanly.
+    while IFS= read -r m; do
+      sudo umount "$m" && echo "unmounted $m"
+      prune "$m"
+    done < <(awk '{ print length, $0 }' <<<"$targets" | sort -rn | cut -d' ' -f2-)
+    exit 0
+    ;;
+esac
+
+# ---- up ----------------------------------------------------------------------
+ro="ro"; exact=0
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --rw) ro="rw" ;;
+    --exact) exact=1 ;;
+    *) die "unknown option: $1" ;;
+  esac
+  shift
+done
+
+# A mount directly on BASE (old single-mount layout) would swallow the mirror tree.
+mountpoint -q "$BASE" \
+  && die "something is mounted directly on $BASE (old layout) — cd out of it, then: mount-ananas down"
+
+want=$(normalize "${1:-$DEFAULT_SHARE}")
+[[ -n "$want" ]] || want="$DEFAULT_SHARE"
+share="${want%%/*}"
+want_local="$BASE/$want"
+
+if m=$(covering_mount "$want_local"); then
+  mode=$(findmnt -n -o OPTIONS -T "$m" | grep -oE '^(ro|rw)')
+  [[ "$ro" == "rw" && "$mode" == "ro" ]] \
+    && die "$m is mounted read-only; run: mount-ananas down '$m' && mount-ananas --rw ..."
+  echo "already mounted ($mode): $m"
+  echo "$want_local"
+  exit 0
+fi
+
+command -v mount.cifs >/dev/null || die "mount.cifs missing — sudo apt install cifs-utils"
+timeout 5 bash -c "</dev/tcp/$HOST/445" 2>/dev/null \
+  || die "$HOST:445 unreachable — is vpn-vedur up?"
+
+user="${ANANAS_USER:-}"
+if [[ -z "$user" ]]; then
+  user=$(pass show "$PASS_ENTRY" | awk -F': ' 'tolower($1) ~ /^(email|username|login)$/ { print $2; exit }')
+  user="${user%%@*}"                 # bgo@vedur.is -> bgo (AD sAMAccountName)
+fi
+[[ -n "$user" ]] || die "could not determine username (set ANANAS_USER)"
+opts="username=$user,domain=$DOMAIN,uid=$(id -u),gid=$(id -g),iocharset=utf8,$ro"
+
+# Candidates: share root first (fewest mount points), then the exact path.
+candidates=()
+[[ $exact -eq 0 ]] && candidates+=("$share")
+[[ "$want" != "$share" || $exact -eq 1 ]] && candidates+=("$want")
+
+for remote in "${candidates[@]}"; do
+  mnt="$BASE/$remote"
+  # Refuse to mount over existing mounts nested below this point.
+  if mounts | grep -qF "$mnt/"; then
+    die "mounts exist below $mnt — run: mount-ananas down first"
+  fi
+  mkdir -p "$mnt"
+  printf 'Mounting //%s/%s -> %s (%s, %s\\%s)\n' "$HOST" "$remote" "$mnt" "$ro" "$DOMAIN" "$user"
+  if do_mount "$remote" "$mnt" "$opts"; then
+    [[ -e "$want_local" ]] || die "mounted, but $want_local does not exist on the server"
+    echo "$want_local"
+    exit 0
+  fi
+  prune "$mnt"
+  echo "  failed — trying a deeper path" >&2
+done
+die "could not mount //$HOST/$want"
