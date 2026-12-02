@@ -67,3 +67,8 @@ vim.opt.shell = "/bin/zsh"
 
 -- vim.cmd "set whichwrap+=<,>,[,],h,l"
 vim.cmd([[set iskeyword+=-]])
+
+-- Neovim 0.12+ built-in optional packages: :Undotree and :DiffTool (dir diffs,
+-- handy for reviewing agent worktrees).
+pcall(vim.cmd.packadd, "nvim.undotree")
+pcall(vim.cmd.packadd, "nvim.difftool")

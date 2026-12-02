@@ -22,6 +22,10 @@ local function setup()
     log_runtime = false,
     -- Filetypes this plugin will run on
     file_types = { "markdown", "rmd", "codecompanion" },
+    -- Callout / checkbox completion offered through blink.cmp's LSP source
+    completions = { lsp = { enabled = true } },
+    -- No utftex/latex2text installed; don't try to render $math$
+    latex = { enabled = false },
 
     heading = {
       enabled = true,
