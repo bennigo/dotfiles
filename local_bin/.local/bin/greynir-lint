@@ -1,0 +1,112 @@
+#!/usr/bin/env -S ${HOME}/.local/share/uv/tools/reynir-correct/bin/python -I
+"""Icelandic grammar/spelling check (GreynirCorrect) → one JSON object per issue.
+
+Reads text from stdin (or a file argument) and prints JSON lines:
+  {"lnum": 0, "col": 0, "end_lnum": 0, "end_col": 3,
+   "code": "P_WRONG_CASE_þgf_þf", "message": "...", "suggest": "Mig"}
+Positions are 0-based (Neovim diagnostic convention); columns are byte offsets.
+
+Markdown-aware: YAML front matter, fenced/inline code, URLs, wikilink targets,
+HTML comments and tags are blanked out (same length, so offsets survive) before
+checking. Install: `uv tool install reynir-correct`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+
+import reynir_correct as rc
+
+MASKS = [
+    re.compile(r"\A---\n.*?\n---\n", re.S),  # YAML front matter
+    re.compile(r"^(```|~~~).*?^\1", re.S | re.M),  # fenced code
+    re.compile(r"`[^`\n]+`"),  # inline code
+    re.compile(r"<!--.*?-->", re.S),  # HTML comments
+    re.compile(r"<[^>\n]+>"),  # HTML tags
+    re.compile(r"\$\$.*?\$\$|\$[^$\n]+\$", re.S),  # math
+    re.compile(r"https?://\S+"),  # URLs
+    re.compile(r"\]\([^)\n]*\)"),  # markdown link targets
+    re.compile(r"\[\[[^\]|\n]*\|"),  # wikilink target before an alias
+    re.compile(r"\[\[|\]\]"),  # wikilink brackets
+    re.compile(r"^>\s*\[![^\]]+\][+-]?", re.M),  # callout markers
+    re.compile(r"(?<!\w)#[\w/-]+"),  # #tags
+    re.compile(r"^\s*([-*+]|\d+\.)\s+(\[.\]\s+)?", re.M),  # list / task markers
+    re.compile(r"^#+\s", re.M),  # heading hashes
+]
+
+
+def mask(text: str) -> str:
+    """Blank out non-prose spans, keeping every newline and the total length."""
+    for rx in MASKS:
+        text = rx.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    return text
+
+
+def main() -> int:
+    raw = open(sys.argv[1], encoding="utf-8").read() if len(sys.argv) > 1 else sys.stdin.read()
+    text = mask(raw)
+
+    # Character offset → (line, byte column)
+    line_starts = [0]
+    for i, ch in enumerate(text):
+        if ch == "\n":
+            line_starts.append(i + 1)
+
+    def pos(off: int) -> tuple[int, int]:
+        lo, hi = 0, len(line_starts) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if line_starts[mid] <= off:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo, len(text[line_starts[lo] : off].encode("utf-8"))
+
+    result = rc.check_with_stats(text, annotate_unparsed_sentences=True, suppress_suggestions=True)
+    # Token.original is the token's source text (with some leading whitespace,
+    # but not all of it: blank lines are dropped). So locate each token by
+    # searching forward from the previous one instead of summing lengths.
+    off = 0
+    for sent in result["sentences"]:
+        spans = []
+        for tok in sent.tokens:
+            word = (tok.original or "").strip()
+            if not word:
+                spans.append((off, off))
+                continue
+            start = text.find(word, off)
+            if start < 0:  # tokenizer normalised it; keep the old position
+                spans.append((off, off))
+                continue
+            off = start + len(word)
+            spans.append((start, off))
+        for ann in sent.annotations:
+            if not spans:
+                continue
+            s = spans[min(ann.start, len(spans) - 1)][0]
+            e = spans[min(ann.end, len(spans) - 1)][1]
+            (l1, c1), (l2, c2) = pos(s), pos(e)
+            msg = ann.text
+            if ann.detail:
+                msg += f" — {ann.detail}"
+            print(
+                json.dumps(
+                    {
+                        "lnum": l1,
+                        "col": c1,
+                        "end_lnum": l2,
+                        "end_col": c2,
+                        "code": ann.code,
+                        "message": msg,
+                        "suggest": ann.suggest,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

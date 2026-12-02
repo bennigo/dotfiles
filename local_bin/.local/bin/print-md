@@ -9,7 +9,10 @@
 #   --pdf           write PDF instead of printing
 #   --docx          write DOCX instead of printing
 #   --view          write PDF to the preview cache and open it in zathura
-#                   (zathura reloads on change, so re-running refreshes it)
+#                   (zathura reloads on change, so re-running refreshes it).
+#                   Uses Typst when installed (≈1 s instead of ≈5 s with LaTeX)
+#   --typst         use Typst (md-typst) instead of LaTeX for PDF/print
+#   --latex         force LaTeX (md-pdf), e.g. for --view
 #   -o, --outdir D  output directory for --pdf/--docx (default: ~/Documents/md-export)
 #   --duplex --draft --gray   printer options (print mode only)
 
@@ -18,10 +21,11 @@ set -euo pipefail
 MODE=print
 LP_OPTS=()
 OUTDIR="${MD_EXPORT_DIR:-$HOME/Documents/md-export}"
+ENGINE=""   # "" = default per mode: latex for print/--pdf, typst for --view
 PREVIEW_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/md-preview"
 
 usage() {
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [[ "${1:-}" == -* ]]; do
@@ -29,6 +33,8 @@ while [[ "${1:-}" == -* ]]; do
         --pdf)     MODE=pdf ;;
         --docx)    MODE=docx ;;
         --view)    MODE=view ;;
+        --typst)   ENGINE=typst ;;
+        --latex)   ENGINE=latex ;;
         -o|--outdir) OUTDIR="$2"; shift ;;
         --duplex)  LP_OPTS+=(-o Duplex=DuplexNoTumble) ;;
         --draft)   LP_OPTS+=(-o cupsPrintQuality=Draft) ;;
@@ -38,6 +44,11 @@ while [[ "${1:-}" == -* ]]; do
     esac
     shift
 done
+
+if [[ -z "$ENGINE" ]]; then
+    if [[ $MODE == view ]] && command -v typst >/dev/null; then ENGINE=typst; else ENGINE=latex; fi
+fi
+if [[ $ENGINE == typst ]]; then PDF_DEFAULTS=md-typst; else PDF_DEFAULTS=md-pdf; fi
 
 if [[ $# -eq 0 ]]; then
     usage
@@ -57,12 +68,14 @@ for file in "$@"; do
     case "$MODE" in
         print)
             echo "Printing: $file"
-            pandoc -d md-pdf "${common[@]}" "$file" -o - | lp "${LP_OPTS[@]}" -
+            pandoc -d "$PDF_DEFAULTS" "${common[@]}" "$file" -o - | lp "${LP_OPTS[@]}" -
             ;;
         pdf|docx)
             mkdir -p "$OUTDIR"
             out="$OUTDIR/$base.$MODE"
-            pandoc -d "md-$MODE" "${common[@]}" "$file" -o "$out"
+            defaults="md-$MODE"
+            [[ $MODE == pdf ]] && defaults="$PDF_DEFAULTS"
+            pandoc -d "$defaults" "${common[@]}" "$file" -o "$out"
             echo "$out"
             ;;
         view)
@@ -70,7 +83,7 @@ for file in "$@"; do
             out="$PREVIEW_DIR/$base.pdf"
             tmp="$out.tmp.pdf"
             # Write to a temp file and rename, so zathura never reloads a half-written PDF.
-            pandoc -d md-pdf "${common[@]}" "$file" -o "$tmp"
+            pandoc -d "$PDF_DEFAULTS" "${common[@]}" "$file" -o "$tmp"
             mv -f "$tmp" "$out"
             # Open zathura only if it isn't already showing this file.
             if ! pgrep -u "$USER" -fx "zathura $out" >/dev/null 2>&1; then

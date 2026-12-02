@@ -1,0 +1,92 @@
+#!/bin/bash
+# Read text aloud with piper (local neural TTS, Icelandic voices by default).
+#
+# Usage: read-aloud [options] [file]
+#   text comes from the file, else stdin, else the Wayland primary selection
+#   --voice NAME   ugla | bui | any model in ~/.local/share/piper (default: $READ_ALOUD_VOICE or ugla)
+#   --rate X       speaking rate, 1.0 = normal, 1.2 = 20% faster (default: $READ_ALOUD_RATE or 1.0)
+#   --markdown     strip Markdown first (pandoc -t plain); automatic for *.md files
+#   --stop         stop reading
+# Running it while it is already reading stops the current reading (toggle).
+#
+# Install: uv tool install piper-tts
+#          python -m piper.download_voices --data-dir ~/.local/share/piper is_IS-ugla-medium is_IS-bui-medium
+
+set -euo pipefail
+
+VOICE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/piper"
+VOICE="${READ_ALOUD_VOICE:-ugla}"
+RATE="${READ_ALOUD_RATE:-1.0}"
+MARKDOWN=0
+PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/read-aloud.pid"
+
+stop() {
+    if [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+        # Kill the whole process group (piper + player).
+        kill -- -"$(cat "$PIDFILE")" 2>/dev/null || true
+        rm -f "$PIDFILE"
+        return 0
+    fi
+    rm -f "$PIDFILE"
+    return 1
+}
+
+FILE=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --voice)    VOICE="$2"; shift ;;
+        --rate)     RATE="$2"; shift ;;
+        --markdown) MARKDOWN=1 ;;
+        --stop)     stop; exit 0 ;;
+        -h|--help)  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*)         echo "Unknown option: $1" >&2; exit 1 ;;
+        *)          FILE="$1" ;;
+    esac
+    shift
+done
+
+# Toggle: a second invocation while reading just stops it.
+if stop; then
+    exit 0
+fi
+
+# Resolve the voice: a bare name like "ugla" → is_IS-ugla-medium.onnx
+MODEL="$VOICE"
+if [[ ! -f "$MODEL" ]]; then
+    MODEL=$(ls "$VOICE_DIR"/*"$VOICE"*.onnx 2>/dev/null | head -1 || true)
+fi
+if [[ -z "$MODEL" || ! -f "$MODEL" ]]; then
+    echo "read-aloud: no piper voice matching '$VOICE' in $VOICE_DIR" >&2
+    exit 1
+fi
+SAMPLE_RATE=$(jq -r '.audio.sample_rate // 22050' "$MODEL.json" 2>/dev/null || echo 22050)
+# piper's length_scale is the inverse of the speaking rate.
+LENGTH_SCALE=$(awk -v r="$RATE" 'BEGIN { printf "%.3f", 1 / r }')
+
+if [[ -n "$FILE" ]]; then
+    TEXT=$(<"$FILE")
+    [[ "$FILE" == *.md ]] && MARKDOWN=1
+elif [[ ! -t 0 ]]; then
+    TEXT=$(cat)
+else
+    TEXT=$(wl-paste --primary --no-newline 2>/dev/null || true)
+fi
+[[ -z "${TEXT//[[:space:]]/}" ]] && { echo "read-aloud: nothing to read" >&2; exit 1; }
+
+if [[ $MARKDOWN -eq 1 ]]; then
+    TEXT=$(printf '%s' "$TEXT" | pandoc -f markdown+wikilinks_title_after_pipe -t plain --wrap=none)
+fi
+
+if command -v pw-play >/dev/null; then
+    PLAY=(pw-play --rate "$SAMPLE_RATE" --channels 1 --format s16 -)
+else
+    PLAY=(aplay -q -r "$SAMPLE_RATE" -f S16_LE -t raw -c 1 -)
+fi
+
+# Own process group, so --stop / a second call can kill piper and the player together.
+printf '%s\n' "$TEXT" | setsid bash -c '
+    echo $$ > "$1"; shift
+    piper -m "$1" --length-scale "$2" --output-raw 2>/dev/null | "${@:3}"
+    rm -f "'"$PIDFILE"'"
+' _ "$PIDFILE" "$MODEL" "$LENGTH_SCALE" "${PLAY[@]}" &
+disown

@@ -1,4 +1,5 @@
--- CodeCompanion.nvim - local (Ollama) AI chat + inline edits
+-- CodeCompanion.nvim - local (Ollama) AI chat + inline edits, plus Claude Code /
+-- Kimi as ACP agents (<leader>CA / <leader>CK)
 --
 -- Philosophy: "Like Zed AI" - chat + quick edits with deep Neovim integration.
 -- Kept over Avante (removed 2026-12-02). Keybindings use <leader>C* to stay
@@ -44,21 +45,33 @@ return {
       },
     },
 
-    -- Adapter configurations
+    -- Adapter configurations (upstream splits them into http = API models,
+    -- acp = whole coding agents spoken to over the Agent Client Protocol)
     adapters = {
-      -- Ollama (local, free)
-      ollama = function()
-        return require("codecompanion.adapters").extend("ollama", {
-          env = {
-            url = "http://127.0.0.1:11434",
-          },
-          schema = {
-            model = {
-              default = "llama3.1:8b",
+      http = {
+        -- Ollama (local, free) — the default for chat/inline
+        ollama = function()
+          return require("codecompanion.adapters").extend("ollama", {
+            env = {
+              url = "http://127.0.0.1:11434",
             },
-          },
-        })
-      end,
+            schema = {
+              model = {
+                default = "llama3.1:8b",
+              },
+            },
+          })
+        end,
+      },
+      -- ACP agents run as subprocesses:
+      --   claude_code → `claude-agent-acp` (npm i -g @agentclientprotocol/claude-agent-acp).
+      --                 Uses the existing `claude` login (~/.claude); no token needed.
+      --                 For a long-lived token instead: `claude setup-token`, store it in
+      --                 pass, then extend the adapter with
+      --                 env = { CLAUDE_CODE_OAUTH_TOKEN = "cmd:pass show <path> | head -1" }
+      --                 — never put the token itself in this file.
+      --   kimi_cli    → `kimi acp` (uv tool kimi-cli, already logged in)
+      -- Both are built-in presets, so nothing to configure here.
     },
 
     -- Display settings
@@ -121,6 +134,19 @@ return {
 
   -- Keybindings - using <leader>C* to avoid conflicts
   keys = {
+    -- ACP agents in a CodeCompanion chat (full agents: tools, edits, permissions)
+    {
+      "<leader>CA",
+      "<cmd>CodeCompanionChat adapter=claude_code<cr>",
+      desc = "CodeCompanion: Claude Code (ACP) chat",
+      mode = { "n", "v" },
+    },
+    {
+      "<leader>CK",
+      "<cmd>CodeCompanionChat adapter=kimi_cli<cr>",
+      desc = "CodeCompanion: Kimi (ACP) chat",
+      mode = { "n", "v" },
+    },
     -- Chat toggle (main interaction)
     {
       "<leader>Cc",
