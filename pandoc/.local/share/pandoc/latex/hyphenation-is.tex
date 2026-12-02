@@ -1,0 +1,12 @@
+% Icelandic hyphenation tweaks for md-pdf (included by defaults/md-pdf.yaml).
+% TeX's Icelandic patterns are syllable-based and do not know where compound
+% words join, e.g. "minnispunkt" → "minn-ispunkt". Two remedies:
+%  1. Hyphenate less overall, letting lines stretch a little instead.
+%  2. Exception list below: write the word with every allowed break as "-".
+%     One entry covers one exact form, so list each inflection you need.
+\hyphenpenalty=2000
+\exhyphenpenalty=2000
+\emergencystretch=2em
+\babelhyphenation[icelandic]{
+  minnis-punkt minnis-punkt-ur minnis-punkt-inn minnis-punkt-ar minnis-punkt-um minnis-punkt-a
+}
