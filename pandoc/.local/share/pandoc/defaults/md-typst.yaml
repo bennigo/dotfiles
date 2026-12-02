@@ -1,0 +1,18 @@
+# Markdown → PDF via Typst: same input handling as md-pdf (md-common), but
+# compiles in well under a second instead of several (no LaTeX). Used by
+# print-md --view (live preview) and print-md --typst. Typst has its own
+# Icelandic hyphenation (lang: is from md-common); the LaTeX exception list
+# in latex/hyphenation-is.tex does not apply here.
+defaults:
+  - md-common
+to: pdf
+pdf-engine: typst
+variables:
+  papersize: a4
+  margin:
+    x: 2cm
+    y: 2cm
+  mainfont: DejaVu Sans
+  codefont: DejaVu Sans Mono
+  fontsize: 11pt
+  linestretch: 1.25
