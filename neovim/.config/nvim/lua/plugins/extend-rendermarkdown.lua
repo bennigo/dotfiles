@@ -21,7 +21,7 @@ local function setup()
     -- Only intended to be used for plugin development / debugging
     log_runtime = false,
     -- Filetypes this plugin will run on
-    file_types = { "markdown", "rmd" },
+    file_types = { "markdown", "rmd", "Avante", "codecompanion" },
 
     heading = {
       enabled = true,
@@ -73,7 +73,6 @@ local function setup()
       -- Determines how icons fill the available space:
       --  inline:  underlying text is concealed resulting in a left aligned icon
       --  overlay: result is left padded with spaces to hide any additional text
-      position = "inline",
       unchecked = {
         -- Replaces '[ ]' of 'task_list_marker_unchecked'
         icon = "󰄱 ",
@@ -128,11 +127,11 @@ return {
   "MeanderingProgrammer/render-markdown.nvim",
   enabled = true,
   -- opts = {},
-  ft = "markdown",
+  ft = { "markdown", "rmd", "Avante", "codecompanion" },
   cmd = { "RenderMarkdown" },
   -- main = "render-markdown",
   -- name = "render-markdown", -- Only needed if you have another plugin named markdown.nvim
-  dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-tree/nvim-web-devicons", "nvim-mini/mini.nvim" }, -- if you use the mini.nvim suite
+  dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-mini/mini.icons" },
   -- dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-tree/nvim-web-devicons" }, -- if you use the mini.nvim suite
   ---@module 'render-markdown',
   ---@type render.md.UserConfig

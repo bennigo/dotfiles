@@ -59,7 +59,7 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
 - `<leader>apo`: Use Ollama (local, free)
 - `<leader>apc`: Use Claude Code (via ACP - leverages Claude Max subscription)
 
-**Also Available**: Codeium and Copilot (disabled by default)
+**Removed (2026-12-02)**: Copilot (subscription ended) and Codeium extras; dressing.nvim dependency (Snacks owns `vim.ui.*`)
 
 ### CodeCompanion (Evaluation Alternative)
 
@@ -202,10 +202,9 @@ This configuration extends LazyVim rather than replacing it:
 **Naming Convention**:
 - `extend-*.lua`: Extensions/overrides of LazyVim defaults
 - `[name].lua`: Standalone plugin configurations
-- `disabled.lua`: Disabled LazyVim default plugins
+- `disabled.lua`: Disabled LazyVim default plugins (none currently — create when needed)
 
 **Examples**:
-- `extend-ai.lua`: Adds Claude Code to LazyVim AI ecosystem
 - `extend-dadbod.lua`: Database UI configuration
 - `obsidian.lua`: Standalone Obsidian integration
 
@@ -239,8 +238,6 @@ This configuration extends LazyVim rather than replacing it:
 - **pi.lua**: Pi Coding Agent - minimal terminal AI (pi.lua)
 - **blink.cmp**: Modern completion engine (fast, async)
 - **blink.compat**: Compatibility layer for cmp sources
-- **copilot.lua**: GitHub Copilot (disabled)
-- **codeium.nvim**: Codeium AI assistant (disabled)
 - **lazydev.nvim**: Lua LSP enhancement for Neovim development
 
 ### Database & Data (3 plugins)
@@ -251,10 +248,10 @@ This configuration extends LazyVim rather than replacing it:
 
 ### File Navigation & Search (4 plugins)
 
-- **fzf-lua**: Fuzzy finder (extend-fzf.lua) - fast, flexible
+- **snacks.picker**: Primary picker (LazyVim `snacks_picker` extra)
+- **fzf-lua**: Kept for obsidian.nvim/footnote_nav/codecompanion (extend-fzf.lua); the fzf *extra* is not enabled
 - **harpoon**: Quick file bookmarking (extend-harpoon.lua)
 - **mini.files**: Modern file browser (extend-mini-files.lua)
-- **neo-tree.nvim**: Traditional file tree explorer
 
 ### Markdown & Documentation (6 plugins)
 
@@ -263,7 +260,6 @@ This configuration extends LazyVim rather than replacing it:
 - **markdown.nvim**: Inline formatting keybindings — bold, italic, strikethrough, code (markdown-formatting.lua)
 - **bullets.vim**: Smart bullet list handling (markdown-bullets.lua)
 - **markdown-preview.nvim**: Live browser preview
-- **ltex_extra.nvim**: Grammar/spell checking for markdown
 
 ### Language Support (7 plugins)
 
@@ -285,7 +281,7 @@ This configuration extends LazyVim rather than replacing it:
 
 - **catppuccin**: Primary color scheme (colorscheme.lua) - with transparency toggle
 - **tokyonight.nvim**: Alternative theme
-- **gruvbox.nvim**: Alternative theme
+- **gruvbox.nvim**: Alternative theme (lazy)
 - **lualine.nvim**: Status line
 - **bufferline.nvim**: Buffer tabs
 - **noice.nvim**: Enhanced UI (messages, cmdline, popups)
@@ -321,7 +317,6 @@ This configuration extends LazyVim rather than replacing it:
 
 - **snacks.nvim**: UI components library (extend-snacks.lua)
 - **which-key.nvim**: Keymap hints and documentation (extend-which-key.lua)
-- **toggleterm.nvim**: Terminal management (toggle_term.lua)
 - **persistence.nvim**: Session management
 - **plenary.nvim**: Lua utility library (dependency)
 - **nui.nvim**: UI component library (dependency)
@@ -375,7 +370,7 @@ Shared helpers: `now_tt()`, `now_dt()`, `now_td()`, `unit_to_seconds()`, `future
 ### Project-Specific File Finders
 
 **GPS Library Work**:
-- `<leader>fL`: Find files in GPS library (`~/work/projects/gps/gpslibrary_new/`)
+- `<leader>fL`: Find files in GPS library (`~/work/projects/gpslibrary/`)
 - `<leader>sL`: Grep GPS library files
 
 **Dotfiles**:
@@ -384,7 +379,7 @@ Shared helpers: `now_tt()`, `now_dt()`, `now_td()`, `unit_to_seconds()`, `future
 
 **General Work**:
 - `<leader>fw`: Find work files (`~/work/`)
-- `<leader>sO`: Grep work files (`~/work/`, `~/work/projects/`)
+- `<leader>sO`: Grep work files (`~/work/`)
 
 ### Custom Toggles & UI
 
@@ -583,7 +578,6 @@ Also works in normal mode (`gsi` wraps word). `ds`/`cs` to delete/change emphasi
 │       ├── extend-R.lua              # R IDE config
 │       ├── extend-rendermarkdown.lua # Markdown rendering
 │       ├── extend-snacks.lua         # UI components
-│       ├── extend-telescope.lua      # (legacy, using fzf now)
 │       ├── extend-treesitter.lua     # Treesitter config
 │       ├── extend-trouble.lua        # Diagnostics
 │       ├── extend-ui.lua             # UI tweaks
@@ -591,25 +585,17 @@ Also works in normal mode (`gsi` wraps word). `ds`/`cs` to delete/change emphasi
 │       ├── extend-windows.lua        # Window management
 │       ├── obsidian.lua              # Obsidian vault
 │       ├── colorscheme.lua           # Theme config
-│       ├── codeium.lua               # Codeium AI
-│       ├── disabled.lua              # Disabled plugins
 │       ├── floaterminal.lua          # Terminal config
 │       ├── guess-indent.lua          # Indent detection
-│       ├── image.lua                 # Image support
 │       ├── languages.lua             # Language configs
 │       ├── markdown-bullets.lua      # Bullet lists
 │       ├── markdown-formatting.lua   # Inline formatting (bold/italic/strikethrough/code)
-│       ├── mason-workaround.lua      # Mason fixes
 │       ├── pi.lua                    # Pi agent loader (hooks into snacks)
-│       ├── toggle_term.lua           # Terminal toggle
-│       └── example.lua               # LazyVim examples
 │   └── user/
 │       ├── pi.lua                     # Pi Coding Agent terminal integration
 │       ├── vault_ops.lua              # Vault wikilink wrapping, placeholder linking, Claude terminal send
 │       ├── footnote_nav.lua           # Footnote navigation (jump ref↔def, used by smart_action patch)
-│       ├── obsidian_helpers.lua       # Obsidian utility functions
-│       ├── obsidian_pdf.lua           # PDF integration for Obsidian
-│       └── devlog.lua                 # Development logging utilities
+│       └── obsidian_pdf.lua           # PDF integration for Obsidian
 │   └── snippets/
 │       └── markdown.lua              # Obsidian daily note snippets (timestamps, tasks, journal)
 ├── after/
@@ -620,7 +606,6 @@ Also works in normal mode (`gsi` wraps word). `ds`/`cs` to delete/change emphasi
 ├── db_ui/                             # Database UI saved queries
 ├── ftplugin/                          # Filetype-specific configs
 ├── spell/                             # Spell dictionaries
-├── test_stuff/                        # Testing area (mini_snippets.lua experimental)
 └── .neoconf.json                      # Project-local LSP config
 ```
 
@@ -846,16 +831,16 @@ See: `~/.dotfiles/ansible/DATABASE_SETUP.md`
 **Startup Time**: ~50-80ms (lazy loading enabled)
 **Plugin Count**: 75+ plugins (most lazy-loaded)
 **LSP Servers**: Installed on-demand via Mason
-**Optimization**: Disabled unused LazyVim defaults in `disabled.lua`
+**Optimization**: Lazy-loading; dead specs pruned 2026-12-02
 
 ---
 
 **Created**: 2025-10-05
-**Neovim Version**: v0.11.4 (built from source)
+**Neovim Version**: v0.13.0-dev (nightly, built from source; rebuilt 2026-12-02)
 **Base Framework**: LazyVim
 **Primary Use Cases**: Scientific computing (GPS/GNSS), Knowledge management (Obsidian), Multi-language development
 **Context Level**: Plugin-specific guidance for Neovim configuration
 
 ---
 
-*Last reviewed: 2026-04-11*
+*Last reviewed: 2026-12-02*

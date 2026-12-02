@@ -1,7 +1,6 @@
 return {
   "yetone/avante.nvim",
   event = "VeryLazy",
-  lazy = false,
   version = false,
   opts = {
     -- Provider configuration
@@ -36,9 +35,6 @@ return {
         },
       },
     },
-
-    -- Enable tool support (for agentic mode with capable providers)
-    support_tools = true,
 
     -- Mappings - Alt+c for Zen mode toggle
     mappings = {
@@ -102,8 +98,6 @@ return {
     --- @class AvanteConflictUserConfig
     diff = {
       autojump = true,
-      ---@type string | fun(): any
-      list_opener = "copen",
     },
   },
 
@@ -113,7 +107,6 @@ return {
   -- Dependencies
   dependencies = {
     "nvim-treesitter/nvim-treesitter",
-    "stevearc/dressing.nvim",
     "nvim-lua/plenary.nvim",
     "MunifTanjim/nui.nvim",
     --- Icon support
@@ -163,15 +156,6 @@ return {
       api_key_name = "",
       endpoint = "http://127.0.0.1:11434/v1",
       model = "llama3.1:8b", -- Using Llama instead - better compatibility
-      -- Disable tool/function calling support
-      use_xml_format = false,
-      role_map = {
-        user = "user",
-        assistant = "assistant",
-      },
-      parse_response = function(data_stream, event_state, parse_opts)
-        require("avante.providers").openai.parse_response(data_stream, event_state, parse_opts)
-      end,
     }
 
     require("avante_lib").load()

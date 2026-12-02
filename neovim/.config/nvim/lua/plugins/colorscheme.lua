@@ -35,7 +35,7 @@ return {
   },
 
   -- add gruvbox
-  { "ellisonleao/gruvbox.nvim" },
+  { "ellisonleao/gruvbox.nvim", lazy = true },
 
   -- Configure LazyVim to load catppuccin
   {
