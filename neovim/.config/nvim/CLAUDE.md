@@ -42,6 +42,14 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
   `<leader>S` (`Snacks.scratch.select()`) to pick any saved prompt scratch, including one belonging to
   another project directory. `<leader>.` is LazyVim's generic "Scratch" buffer — a different file.
 
+- **Optional herdr-pane mode** (`lua/user/claude_herdr.lua`): `:ClaudeHerdr on|off|toggle`, or start
+  with `NVIM_CLAUDE_HERDR=1` / `vim.g.claude_herdr = true`. A custom claudecode terminal provider splits
+  a herdr pane to the right (with the IDE env `CLAUDE_CODE_SSE_PORT`, `ENABLE_IDE_INTEGRATION`) and types
+  the claude command there; the MCP/WebSocket bridge (selections, diffs, diagnostics) is unchanged.
+  `<M-c>` then focuses the pane (a pane can't be hidden), `<leader>acp`/`ace` paste into it. While off,
+  or outside herdr, every call is delegated to the Snacks provider — needed because claudecode falls back
+  to the *native* terminal, not Snacks, when a custom provider reports unavailable.
+
 **Removed (2026-12-02)**: Avante (upstream now needs a heavy Rust build, rustc ≥1.97; CodeCompanion kept instead), Copilot (subscription ended), Codeium
 
 ### CodeCompanion (Secondary AI - Local Ollama)
@@ -60,6 +68,11 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
 - `<leader>Ci`: Inline edit (quick changes in buffer)
 - `<leader>Cp`: Action palette (all available actions)
 - `<leader>Ce/f/t`: Explain/Fix/Test code (visual mode)
+- `<leader>CA`: Claude Code as an **ACP agent** in a CodeCompanion chat (`claude-agent-acp`, npm
+  `@agentclientprotocol/claude-agent-acp`; uses the existing `claude` login — if a token is ever
+  needed, `claude setup-token` → `pass`, and `env = { CLAUDE_CODE_OAUTH_TOKEN = "cmd:pass show …" }`)
+- `<leader>CK`: Kimi as an ACP agent (`kimi acp`)
+- Adapters use the upstream `adapters.http` / `adapters.acp` layout
 
 ### Pi Coding Agent (Minimal Terminal AI)
 
@@ -123,8 +136,8 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
 ### Markdown Export (PDF / DOCX / print)
 
 **Files**: `lua/user/md_export.lua` + `lua/plugins/md-export.lua`; script `print-md`; pandoc defaults
-in the `pandoc` stow package (`~/.local/share/pandoc/defaults/md-{common,pdf,docx}.yaml`,
-`filters/obsidian.lua`)
+in the `pandoc` stow package (`~/.local/share/pandoc/defaults/md-{common,pdf,typst,docx}.yaml`,
+`filters/{obsidian,mermaid}.lua`, `latex/hyphenation-is.tex`)
 **Keymaps** (markdown buffers): `<leader>mv` live PDF preview toggle (zathura; every `:w` rebuilds),
 `<leader>me` export PDF, `<leader>mx` export DOCX, `<leader>oP` print
 **Commands**: `:MdExport pdf|docx|view`, `:PrintMd [--duplex --draft --gray]`
@@ -133,6 +146,26 @@ in the `pandoc` stow package (`~/.local/share/pandoc/defaults/md-{common,pdf,doc
 - `lang: is` → Icelandic hyphenation and „quotes“; `[[wikilinks]]` → plain text; `> [!kind]` callouts →
   quote with bold Icelandic label; first `#` heading → document title.
 - Exports land in `~/Documents/md-export/` (override `$MD_EXPORT_DIR`); previews in `~/.cache/md-preview/`.
+- Preview (`--view`) compiles with **Typst** (~1 s) instead of LaTeX (~5 s); exports stay LaTeX
+  (`print-md --typst` to switch). Typst runs with `--root=/` so vault images and the mermaid cache resolve.
+- ```` ```mermaid ```` blocks are rendered by `mmdc` (cached by hash in `~/.cache/pandoc-mermaid/`).
+  mmdc uses system Chrome via `~/.config/mermaid-puppeteer.json` (stow pkg `mermaid`).
+- Hyphenation: TeX's Icelandic patterns don't know compound joints ("minn-ispunkt"); fewer hyphens
+  overall + an exception list in `latex/hyphenation-is.tex` (`minnis-punkt …`). Add words there.
+
+### Icelandic Prose Tools (GreynirCorrect + read-aloud)
+
+**Files**: `lua/user/prose.lua` + `lua/plugins/prose.lua`; scripts `greynir-lint`, `read-aloud`
+**Keymaps** (markdown/text/gitcommit buffers): `<leader>mg` Greynir check, `<leader>mG` toggle check on
+save, `<leader>ma` apply suggestion under cursor, `<leader>mc` clear; `<leader>mr` read aloud from cursor
+(visual: selection; again = stop), `<leader>ms` stop. Command `:Greynir [clear|toggle]`.
+
+- GreynirCorrect (`uv tool install reynir-correct`) does a full parse — ≈1–2 s/page — so it never runs
+  while typing. Spelling → HINT, grammar → WARN, source `greynir`; marks clear on the next edit.
+- `greynir-lint` blanks out front matter, code, links, tags, list markers before checking (same length,
+  so positions survive) and locates tokens by forward search (blank lines aren't in `Token.original`).
+- read-aloud: piper (`uv tool install piper-tts`), voices `ugla` (default) / `bui` in
+  `~/.local/share/piper`; `READ_ALOUD_VOICE`, `READ_ALOUD_RATE`.
 
 ### Review, Reading & Dictation Add-ons (2026-12-02)
 
@@ -144,7 +177,16 @@ in the `pandoc` stow package (`~/.local/share/pandoc/defaults/md-{common,pdf,doc
 - **Dictation** (`lua/user/dictate.lua`): `<M-v>` (normal/insert) toggles `voice-input --toggle`;
   second press transcribes (is/en auto) and inserts at the original cursor (read back via `wl-paste`).
 - **render-markdown**: LSP completions for callouts/checkboxes; LaTeX rendering off (no utftex).
-- **Built-ins**: `:Undotree`, `:DiffTool` (`packadd` in `options.lua`).
+- **Built-ins**: `:Undotree`, `:DiffTool` (`packadd` in `options.lua`); `scrolloffpad = 1` keeps the
+  cursor centred at end of file.
+- **table-nvim** (`lua/plugins/table-nvim.lua`): markdown tables re-align as you type; `<Tab>`/`<S-Tab>`
+  between cells, `<A-t>` new table, `<A-h>/<A-l>` add column, `<A-d>` delete column. Insert-row maps
+  disabled (would shadow `<A-j>/<A-k>` move-line).
+- **Zen** (`<leader>uz`): width 100 for prose.
+- **obsidian.nvim** v3.16 already runs its in-process LSP (`gd`, `grr`, `grn`, completion). Picker stays
+  fzf-lua (prompt patch in `obsidian.lua`); `user/footnote_nav.lua` stays — upstream jumps ref→def only.
+- **Python provider**: `pynvim-python` from `uv tool install pynvim` (uv-managed Python, survives
+  system Python bumps — the old pip one pointed at a removed python3.13).
 
 ### Database UI (PostgreSQL Integration)
 
