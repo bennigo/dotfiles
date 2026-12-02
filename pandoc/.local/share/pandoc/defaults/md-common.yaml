@@ -4,6 +4,7 @@ from: markdown+wikilinks_title_after_pipe+mark-implicit_figures
 standalone: true
 filters:
   - obsidian.lua
+  - mermaid.lua        # ```mermaid → image (mmdc, cached)
 metadata:
   lang: is            # Icelandic hyphenation (polyglossia + hyph-is) and „quotes“
   csquotes: true
