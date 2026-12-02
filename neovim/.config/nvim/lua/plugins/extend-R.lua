@@ -1,8 +1,6 @@
 return {
   "R-nvim/R.nvim",
   enabled = true,
-  library_dir = "/usr/lib/R/library",
-  site_library_dir = "/usr/lib/R/site-library",
   -- config = function()
   -- require("r").setup({
   --   r_path = "R",

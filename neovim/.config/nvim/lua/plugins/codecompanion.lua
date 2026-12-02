@@ -27,8 +27,8 @@ return {
   event = "VeryLazy",
 
   opts = {
-    -- Strategy configuration
-    strategies = {
+    -- Interaction configuration (was `strategies`, renamed upstream)
+    interactions = {
       -- Chat strategy (main interaction mode)
       chat = {
         adapter = "ollama",
@@ -192,15 +192,5 @@ return {
 
   config = function(_, opts)
     require("codecompanion").setup(opts)
-
-    -- Optional: Set up completion source for chat buffers
-    local ok, cmp = pcall(require, "cmp")
-    if ok then
-      cmp.setup.filetype("codecompanion", {
-        sources = cmp.config.sources({
-          { name = "codecompanion" },
-        }),
-      })
-    end
   end,
 }

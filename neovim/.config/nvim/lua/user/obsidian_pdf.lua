@@ -19,7 +19,7 @@ local defaults = {
 local function find_vault_root()
   local dir = vim.fn.expand("%:p:h")
   if dir == "" then
-    dir = vim.loop.cwd()
+    dir = vim.uv.cwd()
   end
   local prev = nil
   while dir and dir ~= prev do
@@ -29,7 +29,7 @@ local function find_vault_root()
     prev = dir
     dir = vim.fn.fnamemodify(dir, ":h")
   end
-  return vim.loop.cwd()
+  return vim.uv.cwd()
 end
 
 local function ensure_dir(path)
