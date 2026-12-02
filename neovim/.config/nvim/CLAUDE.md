@@ -134,6 +134,18 @@ in the `pandoc` stow package (`~/.local/share/pandoc/defaults/md-{common,pdf,doc
   quote with bold Icelandic label; first `#` heading → document title.
 - Exports land in `~/Documents/md-export/` (override `$MD_EXPORT_DIR`); previews in `~/.cache/md-preview/`.
 
+### Review, Reading & Dictation Add-ons (2026-12-02)
+
+- **codediff.nvim** (`lua/plugins/codediff.lua`): `<leader>gR` / `:CodeDiff` — VSCode-style review of
+  working-tree changes, stage/unstage/discard per hunk. For reviewing agent edits.
+- **live-preview.nvim** (`lua/plugins/live-preview.lua`): `<leader>cp` / `:LivePreview start` — browser
+  preview with KaTeX + Mermaid; replaces markdown-preview.nvim (disabled, unmaintained).
+- **outline.nvim**: LazyVim extra `editor.outline` — `<leader>cs` heading/symbol sidebar.
+- **Dictation** (`lua/user/dictate.lua`): `<M-v>` (normal/insert) toggles `voice-input --toggle`;
+  second press transcribes (is/en auto) and inserts at the original cursor (read back via `wl-paste`).
+- **render-markdown**: LSP completions for callouts/checkboxes; LaTeX rendering off (no utftex).
+- **Built-ins**: `:Undotree`, `:DiffTool` (`packadd` in `options.lua`).
+
 ### Database UI (PostgreSQL Integration)
 
 **File**: `lua/plugins/extend-dadbod.lua`
