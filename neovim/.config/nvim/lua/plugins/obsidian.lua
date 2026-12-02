@@ -839,8 +839,7 @@ return {
         vim.notify("print-md only supports markdown files", vim.log.levels.WARN)
         return
       end
-      vim.cmd("silent !print-md " .. vim.fn.shellescape(file))
-      vim.notify("Sent to printer: " .. vim.fn.fnamemodify(file, ":t"), vim.log.levels.INFO)
+      require("user.md_export").print()
     end, { desc = "[O]bsidian [P]rint note" })
 
     --- Bullet timestamp: (HH:MM) same-day, (YYYY-MM-DD HH:MM) cross-day.

@@ -24,7 +24,7 @@
 | `sway-screenshot` | Wayland screenshot (fullscreen/window/region modes) |
 | `run_screenshot.sh` | Screenshot wrapper with default directory handling |
 | `run_swappy.sh` | Clipboard image annotation/editing |
-| `print-md` | Markdown to PDF via pandoc + CUPS (duplex, draft, grayscale) |
+| `print-md` | Markdown → print (default) / `--pdf` / `--docx` / `--view` (zathura preview) via `pandoc -d md-{pdf,docx}` — defaults + Obsidian filter in stow pkg `pandoc` (`~/.local/share/pandoc/`): `lang: is`, wikilinks → text, callouts → labelled quotes, first `#` → title. Exports go to `~/Documents/md-export` (`-o`/`$MD_EXPORT_DIR`) |
 | `zathura-tabs` | Open a directory's PDFs (or explicit files) as Sway tabs on workspace `pdfs`; Super+h/l switches documents while ordinary Zathura stays in the scratchpad |
 
 ### Voice / Speech

@@ -106,6 +106,34 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
 
 **Cross-Reference**: See `~/.dotfiles/pi/CLAUDE.md` for pi configuration
 
+### herdr Agent Bridge
+
+**Files**: `lua/user/herdr.lua` (module) + `lua/plugins/herdr.lua` (loader)
+**Leader Mappings** (`<leader>ah*`): `t` pick target agent, `g` go to it, `r` paste `@file:line`,
+`f` paste `@file`, `s`/`S` (visual) paste/submit selection, `d`/`D` paste buffer/line diagnostics,
+`p` prompt with context (submits)
+
+- Targets come from `herdr agent list` (same herdr workspace first, then same cwd); the last pick is
+  remembered per Neovim session and re-validated before each send.
+- **Paste** = `herdr pane send-text` wrapped in bracketed paste (`ESC[200~ … ESC[201~`) → lands in the
+  agent's prompt box unsubmitted. **Submit** = `herdr agent prompt`.
+- Paths are made relative to the *target agent's* cwd, so `@path` resolves for that agent.
+- Works for any agent herdr tracks (Claude Code, Pi) — no plugin; complements the in-Neovim floats.
+
+### Markdown Export (PDF / DOCX / print)
+
+**Files**: `lua/user/md_export.lua` + `lua/plugins/md-export.lua`; script `print-md`; pandoc defaults
+in the `pandoc` stow package (`~/.local/share/pandoc/defaults/md-{common,pdf,docx}.yaml`,
+`filters/obsidian.lua`)
+**Keymaps** (markdown buffers): `<leader>mv` live PDF preview toggle (zathura; every `:w` rebuilds),
+`<leader>me` export PDF, `<leader>mx` export DOCX, `<leader>oP` print
+**Commands**: `:MdExport pdf|docx|view`, `:PrintMd [--duplex --draft --gray]`
+
+- All async (`vim.system`), errors show the pandoc/LaTeX tail in a notification.
+- `lang: is` → Icelandic hyphenation and „quotes“; `[[wikilinks]]` → plain text; `> [!kind]` callouts →
+  quote with bold Icelandic label; first `#` heading → document title.
+- Exports land in `~/Documents/md-export/` (override `$MD_EXPORT_DIR`); previews in `~/.cache/md-preview/`.
+
 ### Database UI (PostgreSQL Integration)
 
 **File**: `lua/plugins/extend-dadbod.lua`

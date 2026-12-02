@@ -1,0 +1,9 @@
+# Shared pandoc settings for Markdown notes (Obsidian vault + general).
+# Used via: pandoc -d md-pdf  /  pandoc -d md-docx   (see print-md)
+from: markdown+wikilinks_title_after_pipe+mark-implicit_figures
+standalone: true
+filters:
+  - obsidian.lua
+metadata:
+  lang: is            # Icelandic hyphenation (polyglossia + hyph-is) and „quotes“
+  csquotes: true

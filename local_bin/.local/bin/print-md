@@ -1,49 +1,82 @@
 #!/bin/bash
-# Print markdown files formatted as PDF via pandoc
-# Usage: print-md file.md [file2.md ...]
-#        print-md --duplex file.md
-#        print-md --draft file.md
-#        print-md --gray file.md
+# Markdown → print / PDF / DOCX via pandoc, using the shared defaults in
+# ~/.local/share/pandoc/defaults/md-{pdf,docx}.yaml (stow package: pandoc).
+# Those set lang=is (Icelandic hyphenation + „quotes“), handle Obsidian
+# [[wikilinks]] and > [!callouts], and take the title from the first # heading.
+#
+# Usage: print-md [options] file.md [file2.md ...]
+#   (default)       print to the default CUPS printer
+#   --pdf           write PDF instead of printing
+#   --docx          write DOCX instead of printing
+#   --view          write PDF to the preview cache and open it in zathura
+#                   (zathura reloads on change, so re-running refreshes it)
+#   -o, --outdir D  output directory for --pdf/--docx (default: ~/Documents/md-export)
+#   --duplex --draft --gray   printer options (print mode only)
 
 set -euo pipefail
 
+MODE=print
 LP_OPTS=()
+OUTDIR="${MD_EXPORT_DIR:-$HOME/Documents/md-export}"
+PREVIEW_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/md-preview"
 
-# Parse flags
-while [[ "${1:-}" == --* ]]; do
+usage() {
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while [[ "${1:-}" == -* ]]; do
     case "$1" in
+        --pdf)     MODE=pdf ;;
+        --docx)    MODE=docx ;;
+        --view)    MODE=view ;;
+        -o|--outdir) OUTDIR="$2"; shift ;;
         --duplex)  LP_OPTS+=(-o Duplex=DuplexNoTumble) ;;
         --draft)   LP_OPTS+=(-o cupsPrintQuality=Draft) ;;
         --gray)    LP_OPTS+=(-o ColorModel=Gray) ;;
-        --help|-h)
-            echo "Usage: print-md [options] file.md [file2.md ...]"
-            echo ""
-            echo "Options:"
-            echo "  --duplex  Double-sided printing (long edge)"
-            echo "  --draft   Draft quality (saves ink)"
-            echo "  --gray    Grayscale output"
-            echo "  --help    Show this help"
-            exit 0
-            ;;
-        *) echo "Unknown option: $1"; exit 1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
     shift
 done
 
 if [[ $# -eq 0 ]]; then
-    echo "Usage: print-md [options] file.md [file2.md ...]"
+    usage
     exit 1
 fi
 
 for file in "$@"; do
     if [[ ! -f "$file" ]]; then
-        echo "File not found: $file"
+        echo "File not found: $file" >&2
         exit 1
     fi
-    echo "Printing: $file"
-    pandoc "$file" -t pdf --pdf-engine=xelatex \
-        -V geometry:margin=2cm \
-        -V mainfont="DejaVu Sans" \
-        -V monofont="DejaVu Sans Mono" \
-        | lp "${LP_OPTS[@]}" -
+    dir=$(cd "$(dirname "$file")" && pwd)
+    base=$(basename "${file%.*}")
+    # Images referenced relative to the note resolve from its own directory.
+    common=(--resource-path="$dir:.")
+
+    case "$MODE" in
+        print)
+            echo "Printing: $file"
+            pandoc -d md-pdf "${common[@]}" "$file" -o - | lp "${LP_OPTS[@]}" -
+            ;;
+        pdf|docx)
+            mkdir -p "$OUTDIR"
+            out="$OUTDIR/$base.$MODE"
+            pandoc -d "md-$MODE" "${common[@]}" "$file" -o "$out"
+            echo "$out"
+            ;;
+        view)
+            mkdir -p "$PREVIEW_DIR"
+            out="$PREVIEW_DIR/$base.pdf"
+            tmp="$out.tmp.pdf"
+            # Write to a temp file and rename, so zathura never reloads a half-written PDF.
+            pandoc -d md-pdf "${common[@]}" "$file" -o "$tmp"
+            mv -f "$tmp" "$out"
+            # Open zathura only if it isn't already showing this file.
+            if ! pgrep -u "$USER" -fx "zathura $out" >/dev/null 2>&1; then
+                setsid -f zathura "$out" >/dev/null 2>&1
+            fi
+            echo "$out"
+            ;;
+    esac
 done
