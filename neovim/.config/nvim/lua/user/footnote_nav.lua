@@ -91,30 +91,32 @@ function M.goto_reference(label)
     vim.api.nvim_win_set_cursor(0, { refs[1].lnum, (refs[1].col or 1) - 1 })
     vim.cmd("normal! zz")
   else
-    -- Use fzf-lua floating picker if available, otherwise vim.ui.select
-    local ok, fzf = pcall(require, "fzf-lua")
-    if ok then
+    -- Snacks picker (with preview at the reference) if available, else vim.ui.select
+    local ok_snacks = pcall(require, "snacks")
+    if ok_snacks and Snacks and Snacks.picker then
       local items = {}
       for _, ref in ipairs(refs) do
-        -- Format as file:line:col:text so fzf-lua previewer can show the right location
-        table.insert(items, string.format("%s:%d:%d: %s",
-          fname, ref.lnum, ref.col or 1, ref.text:sub(1, 120)))
+        table.insert(items, {
+          text = ref.text,
+          file = fname,
+          pos = { ref.lnum, (ref.col or 1) - 1 },
+          line = ref.text:sub(1, 120),
+        })
       end
-      fzf.fzf_exec(items, {
-        prompt = "Footnote [^" .. label .. "] references> ",
-        previewer = "builtin",
-        actions = {
-          ["default"] = function(selected)
-            if selected and selected[1] then
-              local lnum = tonumber(selected[1]:match(":(%d+):%d+:"))
-              if lnum then
-                vim.cmd("normal! m'")
-                vim.api.nvim_win_set_cursor(0, { lnum, 0 })
-                vim.cmd("normal! zz")
-              end
-            end
-          end,
-        },
+      Snacks.picker.pick({
+        title = "Footnote [^" .. label .. "] references",
+        items = items,
+        format = function(item)
+          return { { ("L%d  "):format(item.pos[1]), "LineNr" }, { item.line } }
+        end,
+        confirm = function(picker, item)
+          picker:close()
+          if item then
+            vim.cmd("normal! m'")
+            vim.api.nvim_win_set_cursor(0, { item.pos[1], item.pos[2] })
+            vim.cmd("normal! zz")
+          end
+        end,
       })
     else
       -- Fallback: vim.ui.select

@@ -283,8 +283,10 @@ local function setup()
     legacy_commands = false,
 
     picker = {
-      -- Set your preferred picker. Can be one of 'telescope.nvim', 'fzf-lua', or 'mini.pick'.
-      name = "fzf-lua",
+      -- snacks.picker, same as the rest of LazyVim (was fzf-lua until 2026-12-02).
+      -- Its query has its own input line, so the fzf prompt-shortening patch that
+      -- used to live in config() is no longer needed.
+      name = "snacks.picker",
       -- Optional, configure key mappings for the picker. These are the defaults.
       -- Not all pickers support all mappings.
       note_mappings = {
@@ -694,7 +696,7 @@ return {
   dependencies = {
     -- Required.
     "nvim-lua/plenary.nvim",
-    "ibhagwan/fzf-lua",
+    "folke/snacks.nvim",
     "Saghen/blink.cmp",
     "nvim-treesitter",
   },
@@ -702,24 +704,6 @@ return {
     -- Must run before setup() so the note cache's first scan sees symlinked notes.
     require("user.obsidian_symlinks").setup("~/notes/bgovault")
     setup()
-
-    -- obsidian.nvim builds the picker prompt as
-    --   "<title> | <CR> confirm | <C-x> new | <C-b> bookmark | <C-l> insert link"
-    -- and hands that whole string to fzf as --prompt. The typed query shares the
-    -- same line, so the long keybinding help crowds/masks what you're typing.
-    -- Keep the prompt short; the <C-x>/<C-l>/<C-b> mappings still work (the help
-    -- text is only a legend, it is not what enables the bindings).
-    do
-      local ut = require("obsidian.picker.util")
-      ut.build_prompt = function(opts)
-        opts = opts or {}
-        local title = opts.prompt_title or "Find"
-        if #title > 50 then
-          title = title:sub(1, 50) .. "…"
-        end
-        return title
-      end
-    end
 
     -- Vault-wide fallback for attachment/image links (replaces the removed
     -- follow_img_func). obsidian.nvim's LSP definition handler resolves

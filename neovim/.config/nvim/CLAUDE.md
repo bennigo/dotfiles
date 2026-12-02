@@ -183,8 +183,11 @@ save, `<leader>ma` apply suggestion under cursor, `<leader>mc` clear; `<leader>m
   between cells, `<A-t>` new table, `<A-h>/<A-l>` add column, `<A-d>` delete column. Insert-row maps
   disabled (would shadow `<A-j>/<A-k>` move-line).
 - **Zen** (`<leader>uz`): width 100 for prose.
-- **obsidian.nvim** v3.16 already runs its in-process LSP (`gd`, `grr`, `grn`, completion). Picker stays
-  fzf-lua (prompt patch in `obsidian.lua`); `user/footnote_nav.lua` stays — upstream jumps ref→def only.
+- **obsidian.nvim** v3.16 already runs its in-process LSP (`gd`, `grr`, `grn`, completion). Picker is
+  **snacks.picker** (`picker.name = "snacks.picker"` — the validator rejects `"snacks.pick"`), same as
+  the rest of LazyVim; the old fzf prompt-shortening patch was removed (snacks has a separate input
+  line and never calls `build_prompt`). `user/footnote_nav.lua` stays (upstream jumps ref→def only) and
+  lists multiple references in `Snacks.picker.pick`. fzf-lua remains installed for CodeCompanion.
 - **Python provider**: `pynvim-python` from `uv tool install pynvim` (uv-managed Python, survives
   system Python bumps — the old pip one pointed at a removed python3.13).
 
