@@ -1,16 +1,8 @@
--- CodeCompanion.nvim - Alternative AI assistant (evaluation alongside Avante)
+-- CodeCompanion.nvim - local (Ollama) AI chat + inline edits
 --
--- Philosophy: "Like Zed AI" - chat + quick edits with deep Neovim integration
--- vs Avante's "Like Cursor" - full IDE experience
---
--- Keybindings use <leader>C* to avoid conflicts with Avante (<leader>a*)
--- and Claude Code (<leader>ac*)
---
--- Evaluation period: Try both for 1-2 weeks, compare:
--- - Buffer/LSP diagnostics sharing
--- - Diff application reliability
--- - Tool workflow (variables #, commands /)
--- - Overall stability
+-- Philosophy: "Like Zed AI" - chat + quick edits with deep Neovim integration.
+-- Kept over Avante (removed 2026-12-02). Keybindings use <leader>C* to stay
+-- clear of Claude Code (<leader>ac*) and Pi (<leader>ai*).
 
 return {
   "olimorris/codecompanion.nvim",
@@ -54,7 +46,7 @@ return {
 
     -- Adapter configurations
     adapters = {
-      -- Ollama (local, free) - matches your Avante setup
+      -- Ollama (local, free)
       ollama = function()
         return require("codecompanion.adapters").extend("ollama", {
           env = {

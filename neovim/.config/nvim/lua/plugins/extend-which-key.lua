@@ -26,18 +26,6 @@ return {
           icon = "🤖",
           group = "+ai",
         },
-        -- Avante (Ollama/Local)
-        { "<leader>aa", desc = "Ask Avante (Local)" },
-        { "<leader>ar", desc = "Refresh Avante" },
-        { "<leader>ae", desc = "Edit with Avante" },
-        { "<leader>as", desc = "Toggle Avante Sidebar" },
-        {
-          "<leader>ap",
-          icon = "🔄",
-          group = "+provider",
-        },
-        { "<leader>apo", desc = "Use Ollama (Llama)" },
-        { "<leader>apc", desc = "Use Claude Code (ACP)" },
         -- Claude Code (Max Plan)
         {
           "<leader>ac",
@@ -62,7 +50,7 @@ return {
         { "<leader>aip", desc = "Compose Pi prompt" },
         { "<leader>aik", desc = "Kill Pi terminal" },
         { "<leader>aiR", desc = "Restart Pi" },
-        -- CodeCompanion (evaluation alternative to Avante)
+        -- CodeCompanion (local Ollama chat/inline edit)
         {
           "<leader>C",
           icon = "🧪",

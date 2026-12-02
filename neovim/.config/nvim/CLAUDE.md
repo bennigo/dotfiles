@@ -42,33 +42,16 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
   `<leader>S` (`Snacks.scratch.select()`) to pick any saved prompt scratch, including one belonging to
   another project directory. `<leader>.` is LazyVim's generic "Scratch" buffer — a different file.
 
-### Avante (Secondary AI - Local + ACP)
+**Removed (2026-12-02)**: Avante (upstream now needs a heavy Rust build, rustc ≥1.97; CodeCompanion kept instead), Copilot (subscription ended), Codeium
 
-**File**: `lua/plugins/avante.lua`
-**Primary Keymap**: `<M-C>` (Zen mode - full screen)
-**Leader Mappings**: `<leader>aa` (ask), `<leader>ae` (edit), `<leader>as` (sidebar), `<leader>ap*` (providers)
-
-**Features**:
-- **Mode**: Agentic (tool execution enabled)
-- **Default Provider**: Ollama (llama3.1:8b) - free, local
-- **ACP Provider**: Claude Code (`<leader>apc`) - uses your Claude Max subscription via CLI
-- **Project Instructions**: Create `avante.md` in project root for context
-- **Token Counting**: Enabled in UI
-
-**Provider Switching**:
-- `<leader>apo`: Use Ollama (local, free)
-- `<leader>apc`: Use Claude Code (via ACP - leverages Claude Max subscription)
-
-**Removed (2026-12-02)**: Copilot (subscription ended) and Codeium extras; dressing.nvim dependency (Snacks owns `vim.ui.*`)
-
-### CodeCompanion (Evaluation Alternative)
+### CodeCompanion (Secondary AI - Local Ollama)
 
 **File**: `lua/plugins/codecompanion.lua`
-**Status**: Evaluation alongside Avante (1-2 week trial)
-**Leader Mappings**: `<leader>C*` (non-conflicting with Avante)
+**Status**: Kept (2026-12-02) over Avante
+**Leader Mappings**: `<leader>C*`
 
 **Philosophy**: "Like Zed AI" - chat + quick inline edits with deep Neovim integration
-- Better maintained (1 open issue vs Avante's 203)
+- Pure Lua, no native build step
 - Deep LSP/buffer integration via variables (`#buffer`, `#lsp`)
 - Slash commands for context injection (`/buffer`, `/file`, `/help`)
 
@@ -77,12 +60,6 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
 - `<leader>Ci`: Inline edit (quick changes in buffer)
 - `<leader>Cp`: Action palette (all available actions)
 - `<leader>Ce/f/t`: Explain/Fix/Test code (visual mode)
-
-**Evaluation Criteria**:
-- Compare stability with Avante
-- Test LSP diagnostics sharing
-- Assess diff application reliability
-- Evaluate overall workflow fit
 
 ### Pi Coding Agent (Minimal Terminal AI)
 
@@ -233,8 +210,7 @@ This configuration extends LazyVim rather than replacing it:
 ### AI & Completion (9 plugins)
 
 - **claudecode.nvim**: Claude Code integration - primary AI (claude-code.lua)
-- **avante.nvim**: Secondary AI with Ollama + ACP support (avante.lua)
-- **codecompanion.nvim**: Evaluation alternative - "Zed AI" style (codecompanion.lua)
+- **codecompanion.nvim**: Secondary AI, local Ollama - "Zed AI" style (codecompanion.lua)
 - **pi.lua**: Pi Coding Agent - minimal terminal AI (pi.lua)
 - **blink.cmp**: Modern completion engine (fast, async)
 - **blink.compat**: Compatibility layer for cmp sources
@@ -566,9 +542,8 @@ Also works in normal mode (`gsi` wraps word). `ds`/`cs` to delete/change emphasi
 │   │   ├── keymaps.lua               # Global keymaps
 │   │   └── autocmds.lua              # Auto commands
 │   └── plugins/
-│       ├── avante.lua                # Avante AI (Ollama + ACP)
 │       ├── claude-code.lua           # Claude Code integration
-│       ├── codecompanion.lua         # CodeCompanion (evaluation)
+│       ├── codecompanion.lua         # CodeCompanion (local Ollama)
 │       ├── extend-dadbod.lua         # Database UI
 │       ├── extend-fzf.lua            # Fuzzy finder config
 │       ├── extend-harpoon.lua        # File bookmarks
