@@ -83,6 +83,7 @@ architecture guidelines. Subdirectories with their own CLAUDE.md are marked with
 ├── crush/          # Multi-provider AI coding TUI (Charmbracelet) — see crush/CLAUDE.md 📄
 ├── pi/             # Pi Coding Agent — minimal "primitives" alternative — see pi/CLAUDE.md 📄
 ├── ollama/         # Local LLM config (DeepSeek Coder V2, Llama 3.1) — see ollama/README.md
+├── pandoc/         # Pandoc defaults (md-pdf/md-docx, lang=is) + Obsidian Lua filter → ~/.local/share/pandoc (used by print-md)
 ├── swappy/         # Screenshot annotation tool
 ├── grim/           # Screenshot tool (integrates with swappy/slurp)
 ├── mako/           # Notification daemon configuration

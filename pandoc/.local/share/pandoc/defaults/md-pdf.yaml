@@ -1,0 +1,10 @@
+defaults:
+  - md-common
+to: pdf
+pdf-engine: xelatex
+variables:
+  geometry: margin=2cm
+  mainfont: DejaVu Sans
+  monofont: DejaVu Sans Mono
+  linestretch: 1.25   # a little extra leading — easier to read
+  colorlinks: true

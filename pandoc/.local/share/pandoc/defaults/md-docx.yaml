@@ -1,0 +1,6 @@
+defaults:
+  - md-common
+to: docx
+# Optional house style: put a reference.docx at ~/.local/share/pandoc/reference.docx
+# and uncomment:
+# reference-doc: ${USERDATA}/reference.docx
