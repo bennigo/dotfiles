@@ -79,7 +79,7 @@ return {
     windows = {
       ---@type "right" | "left" | "top" | "bottom"
       position = "right",
-      wrap = true,
+      -- `wrap` removed: deprecated, Avante now sets wrap for its filetype by default
       width = 40, -- 40% when in sidebar mode
       sidebar_header = {
         align = "center",
