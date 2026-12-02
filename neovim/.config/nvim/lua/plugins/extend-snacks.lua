@@ -49,6 +49,8 @@ return {
     end
 
     local final_opts = vim.tbl_deep_extend("force", {
+      -- <leader>uz zen: a narrower text column reads better for prose
+      zen = { win = { width = 100 } },
       image = {
         enabled = true,
         show = true, -- Show images inline
@@ -67,14 +69,10 @@ return {
           },
           mermaid = function()
             local theme = vim.o.background == "light" and "neutral" or "dark"
-            -- Create puppeteer config file for --no-sandbox
-            local config_file = "/tmp/puppeteer-config.json"
-            local config_content = '{"args":["--no-sandbox"]}'
-            local file = io.open(config_file, "w")
-            if file then
-              file:write(config_content)
-              file:close()
-            end
+            -- Shared puppeteer config (also used by the pandoc mermaid filter and
+            -- <leader>mp): --no-sandbox + executablePath = system Chrome, since
+            -- mmdc's own bundled headless Chrome is not installed.
+            local config_file = vim.fn.expand("~/.config/mermaid-puppeteer.json")
             return {
               "-p", config_file, -- Use puppeteer config file
               "-i", "{src}",

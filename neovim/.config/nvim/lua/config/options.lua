@@ -72,3 +72,9 @@ vim.cmd([[set iskeyword+=-]])
 -- handy for reviewing agent worktrees).
 pcall(vim.cmd.packadd, "nvim.undotree")
 pcall(vim.cmd.packadd, "nvim.difftool")
+
+-- Neovim 0.13: with scrolloff=20, keep the cursor centred even at the end of
+-- the file (nice when writing at the bottom of a note).
+pcall(function()
+  vim.o.scrolloffpad = 1
+end)

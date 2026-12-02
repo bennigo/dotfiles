@@ -24,13 +24,19 @@
 | `sway-screenshot` | Wayland screenshot (fullscreen/window/region modes) |
 | `run_screenshot.sh` | Screenshot wrapper with default directory handling |
 | `run_swappy.sh` | Clipboard image annotation/editing |
-| `print-md` | Markdown → print (default) / `--pdf` / `--docx` / `--view` (zathura preview) via `pandoc -d md-{pdf,docx}` — defaults + Obsidian filter in stow pkg `pandoc` (`~/.local/share/pandoc/`): `lang: is`, wikilinks → text, callouts → labelled quotes, first `#` → title. Exports go to `~/Documents/md-export` (`-o`/`$MD_EXPORT_DIR`) |
+| `print-md` | Markdown → print (default) / `--pdf` / `--docx` / `--view` (zathura preview; Typst ≈1 s) via `pandoc -d md-{pdf,typst,docx}`; `--typst`/`--latex` pick the PDF engine — defaults + Obsidian filter in stow pkg `pandoc` (`~/.local/share/pandoc/`): `lang: is`, wikilinks → text, callouts → labelled quotes, first `#` → title. Exports go to `~/Documents/md-export` (`-o`/`$MD_EXPORT_DIR`) |
 | `zathura-tabs` | Open a directory's PDFs (or explicit files) as Sway tabs on workspace `pdfs`; Super+h/l switches documents while ordinary Zathura stays in the scratchpad |
 
 ### Voice / Speech
 | Script | Purpose |
 |--------|---------|
 | `voice-input` | Speech-to-text via faster-whisper with Wayland clipboard (auto/en/is) |
+| `read-aloud` | Text-to-speech with piper (Icelandic voices `ugla`/`bui` in `~/.local/share/piper`). Text from file, stdin or primary selection; `--markdown` strips markup; second call stops (toggle, process group). `--voice`, `--rate` |
+
+### Writing
+| Script | Purpose |
+|--------|---------|
+| `greynir-lint` | GreynirCorrect (Icelandic grammar/spelling) → JSON lines with 0-based line/byte-col ranges + suggestion. Markdown-aware masking. Runs on the `reynir-correct` uv tool's Python (`env -S` shebang). Used by Neovim `user/prose.lua` |
 
 ### MTP / Device Mounting
 | Script | Purpose |
@@ -112,6 +118,9 @@ Core dependencies used across multiple scripts:
 | `swappy` | run_swappy.sh |
 | `pandoc` + `xelatex` | print-md |
 | `faster-whisper` | voice-input |
+| `piper-tts` (uv tool) + `pw-play`/`aplay` | read-aloud |
+| `reynir-correct` (uv tool) | greynir-lint |
+| `typst`, `mmdc` (mermaid-cli, uses system Chrome) | print-md (optional) |
 | `gio` | mtp-automount |
 | `python3`, `swaymsg`, `zathura` | zathura-tabs |
 
