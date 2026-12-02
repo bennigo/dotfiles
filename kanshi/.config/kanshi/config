@@ -7,10 +7,13 @@
 # Positions are in LOGICAL pixels: the laptop panel is 3840x2400 at scale 2
 # = 1920x1200; a portrait 1080p monitor is 1080x1920.
 #
-# Adding a new place (e.g. home): arrange the screens with `wdisplays`, run
-#   swaymsg -t get_outputs -r | jq -r '.[] | "\(.make) \(.model) \(.serial)  \(.rect.x),\(.rect.y)  \(.transform)"'
-# and copy the result into a new profile ABOVE `profile other`.
-# Reload after editing: systemctl --user reload kanshi
+# Adding a place / changing a layout: $mod+F7 → Arrange screens (wdisplays),
+# drag + Apply, then $mod+F7 → Save layout as profile. A NEW name is generated
+# above `profile other`; an EXISTING name only gets its positions/rotation
+# rewritten (its matching rules stay). CLI: ~/.config/sway/scripts/kanshi-profile.py
+# Hand edits: $mod+F7 → Edit profiles file (reloads kanshi on close), or
+# edit here and: systemctl --user reload kanshi
+# kanshi-hotplug.service reloads kanshi whenever the set of screens changes.
 #
 # Start/stop: systemd/.config/systemd/user/kanshi.service (graphical-session.target)
 

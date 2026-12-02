@@ -348,8 +348,38 @@ kanshi applies the first profile whose outputs match exactly, then runs its
 - `swaymsg reload` resets output layout; `exec_always systemctl --user
   try-reload-or-restart kanshi.service` in `config` re-applies the profile.
 - **`$mod+F7` Displays menu** (`~/.local/bin/sway-displays-menu`): re-apply,
-  identify screens, mirror (choose target screen), arrange. Profiles still
-  switch automatically — kanshi 1.9 cannot be told to use a given profile.
+  identify screens, mirror (choose target screen), arrange (wdisplays),
+  **save layout as profile**, **Profiles…** (each saved profile with its
+  screens, `●` active / `○` fits the connected screens → edit in nvim at its
+  line, or delete with backup), **edit profiles file** (kitty + nvim, backup
+  first, `reload-or-restart` kanshi on close). Esc or `Back` in a submenu
+  returns to the menu above; Esc in the main menu closes. The editor is a
+  floating 1400×900 kitty (`--class kanshi-profiles` → `for_window` in
+  `config.d/display-toggle.conf`).
+- **Runtime `for_window` via swaymsg: quote the command chain** —
+  `swaymsg 'for_window [...] "floating enable, resize …"'`. Unquoted, IPC splits
+  at the commas: only the first command becomes the rule and the rest run
+  immediately on the FOCUSED window (hit 2026-12-02; config-file lines are fine). Profiles still switch automatically — kanshi 1.9 cannot be
+  told to use a given profile.
+- **Editing a layout**: Arrange → drag + Apply → Save layout as profile.
+  Arranging alone is not kept (next re-apply/hotplug restores the profile).
+  `scripts/kanshi-profile.py save NAME [--layout default|work] [--dry-run]`:
+  an **existing** profile keeps every `output` matching rule (connector,
+  descriptor, `*`) and only gets enable/position/transform/scale rewritten —
+  refused if its rules don't fit the connected screens; a **new** name is
+  generated (unique EDID descriptor, else connector; built-in panel by name)
+  above `other`. **sway IPC reports rotation clockwise, kanshi counter-clockwise**:
+  sway `90` = kanshi `270` (the tool swaps them). Global `output X … scale S`
+  lines are honoured, not repeated. Backup in `~/.cache/kanshi-profile/`; on a
+  kanshi config error the backup is restored. Warns when an earlier profile
+  matches first. Tests: `python3 -m unittest tests/test_kanshi_profile.py`.
+- **Hotplug re-match** (`kanshi-hotplug.service`, `scripts/kanshi-hotplug.sh`):
+  DisplayLink screens arrive over seconds; kanshi once applied `other` with 4
+  of 5 screens and never re-matched when DP-2 arrived (2026-12-02). The watcher
+  subscribes to sway `output` events, waits for 3 s of quiet, and reloads
+  kanshi only when the **set** of connected outputs (name+make/model/serial,
+  active or not) changes — kanshi's own applies and wdisplays moves fire the
+  same events, so fingerprinting positions would loop. Log: `journalctl --user -t kanshi-hotplug`.
 - **Apps per place**: `assign` app → workspace (fixed), workspace → screen per
   profile in `workspace-layout.sh`. No per-profile window logic.
 - **Runtime `workspace N output` rules don't work for this**: sway APPENDS them
@@ -362,8 +392,7 @@ kanshi applies the first profile whose outputs match exactly, then runs its
   a visible empty workspace is not destroyed.
 - **Obsidian is a normal window on workspace 7** (not a scratchpad since
   2026-11-04); `$mod+Shift+o` jumps there / back.
-- New place: arrange with `wdisplays`, copy positions from
-  `swaymsg -t get_outputs` into a profile above `other`.
+- New place: `$mod+F7` → Arrange, then Save layout as profile (see above).
 
 ### Scratchpad Windows
 

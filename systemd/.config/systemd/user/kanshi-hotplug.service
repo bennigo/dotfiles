@@ -1,0 +1,18 @@
+[Unit]
+Description=Re-match kanshi profiles when the set of connected screens changes
+# Script: sway/.config/sway/scripts/kanshi-hotplug.sh (see its header: kanshi
+# can apply the `other` fallback while DisplayLink screens are still arriving and
+# not re-match later). Needs SWAYSOCK — imported into the user manager before
+# sway-session.target starts (sway/config).
+After=graphical-session.target kanshi.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.config/sway/scripts/kanshi-hotplug.sh
+# The IPC subscription ends when sway exits/restarts.
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

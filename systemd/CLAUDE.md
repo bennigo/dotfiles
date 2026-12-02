@@ -40,6 +40,7 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `gps-config-sync.service` | Triggered | via `.timer` | `deploy.py --env laptop-bgo --sync`: ff-only pull, then reconcile; offline is not an error; laptop-only files excluded by `laptop-bgo.env` |
 | `kanshi.service` | Simple | `enable --now` | Per-location output profiles (laptop/work/other) — see `sway/.config/sway/CLAUDE.md` → "Multi-Monitor Profiles" |
 | `workspace-placer.service` | Simple | `enable --now` | Moves newly created sway workspaces to the active profile's screen (IPC listener; map from `workspace-layout.sh`) |
+| `kanshi-hotplug.service` | Simple | `enable --now` | Reloads kanshi when the set of connected screens changes (sway `output` events, 3 s debounce, fingerprint excludes positions → no loop) |
 
 ## herdr persistence (why rebooting is cheap)
 

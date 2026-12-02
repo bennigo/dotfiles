@@ -1,60 +1,191 @@
 #!/bin/bash
 # sway-displays-menu — rofi menu for the occasional manual display job.
 # Profiles switch automatically (kanshi); this is for everything else:
-# re-apply the layout, identify screens, arrange a new desk, mirror the laptop.
+# re-apply the layout, identify screens, arrange a new desk, mirror the laptop,
+# save the arranged layout into a kanshi profile, browse/edit/delete profiles.
 # Bound to $mod+F7 (sway/config.d/display-toggle.conf).
+#
+# Navigation: Esc or "Back" in a submenu returns to the menu above it;
+# Esc in the main menu closes. Finishing an action closes the menu.
+#
+# Editing a layout: Arrange (wdisplays) → drag screens → Save layout as profile.
+# Arranging alone is NOT kept: the next re-apply / hotplug restores the profile.
 set -euo pipefail
 
 toggle=~/.config/sway/scripts/display-toggle.py
+kprofile=~/.config/sway/scripts/kanshi-profile.py
+kconfig=$(readlink -f ~/.config/kanshi/config)
 mirror_title="Sway laptop mirror"   # must match display-toggle.py
+BACK="󰁍  Back"
 
-profile=$(journalctl --user -u kanshi -b -o cat 2>/dev/null |
-    sed -n "s/^configuration for profile '\(.*\)' applied$/\1/p" | tail -1)
+# rofi wrapper: menu PROMPT WIDTH [rofi args…] <<<items
+# Prints the choice; returns 1 on Esc or on the Back entry.
+menu() {
+    local prompt=$1 width=$2 out
+    shift 2
+    out=$(rofi -dmenu -i -p "$prompt" -theme-str "window {width: ${width}px;}" "$@" 2>/dev/null) || return 1
+    [[ $out == "$BACK" ]] && return 1
+    printf '%s' "$out"
+}
 
-mirroring=false
-swaymsg -t get_tree -r | jq -e --arg t "$mirror_title" \
-    '.. | objects | select(.app_id? == "at.yrlf.wl_mirror" and .name? == $t)' >/dev/null &&
-    mirroring=true
+# Open the kanshi config in nvim (optionally at a line) in a floating kitty
+# (app_id kanshi-profiles → for_window rule in display-toggle.conf). Backup
+# first; when the editor closes, reload-or-restart (a kanshi that died on a
+# syntax error comes back). Restore: ~/.cache/kanshi-profile/
+edit_config() {
+    mkdir -p ~/.cache/kanshi-profile
+    cp -p "$kconfig" ~/.cache/kanshi-profile/config."$(date +%Y%m%d-%H%M%S)"
+    ~/.local/bin/kitty --class kanshi-profiles --title "kanshi profiles" -e sh -c \
+        'nvim ${2:+"+$2"} "$1"; systemctl --user reload-or-restart kanshi.service' \
+        sh "$kconfig" "${1:-}" >/dev/null 2>&1 &
+}
 
-if $mirroring; then mirror_item='󰍺  Stop mirroring'; else mirror_item='󰍺  Mirror laptop…'; fi
+current_profile() {
+    journalctl --user -u kanshi -b -o cat 2>/dev/null |
+        sed -n "s/^configuration for profile '\(.*\)' applied$/\1/p" | tail -1
+}
 
-choice=$(printf '%s\n' \
-    "󰑓  Re-apply layout" \
-    "󰍹  Identify screens" \
-    "$mirror_item" \
-    "󰹑  Arrange screens (wdisplays)" |
-    rofi -dmenu -i -p "Displays${profile:+ · $profile}" -theme-str 'window {width: 380px;}' 2>/dev/null) || exit 0
+# ---- submenus: return 0 = action done (close), 1 = back --------------------
 
-case "$choice" in
-    *Re-apply*)
-        systemctl --user reload kanshi.service
-        notify-send -t 3000 "Displays" "Re-applied kanshi profile${profile:+ '$profile'}"
-        ;;
-    *Identify*)
-        # Each physical screen shows the label of the input it is displaying.
-        swaymsg -t get_outputs -r |
-            jq -r '.[] | select(.active) | "\(.name)\t\(.make) \(.model)"' |
-            while IFS=$'\t' read -r name model; do
-                (timeout 10 swaynag -o "$name" -t warning \
-                    -m "THIS SCREEN = $name   ($model)${profile:+   · profile: $profile}" >/dev/null 2>&1 &)
-            done
-        ;;
-    *Stop\ mirroring*)
-        "$toggle" extend
-        ;;
-    *Mirror*)
-        externals=$(swaymsg -t get_outputs -r |
-            jq -r '.[] | select(.active and (.name | startswith("eDP") | not)) | "\(.name)  (\(.make) \(.model))"')
-        [[ -n $externals ]] || { notify-send -t 4000 "Displays" "No external screen to mirror to"; exit 0; }
-        if [[ $(wc -l <<<"$externals") -gt 1 ]]; then
-            pick=$(rofi -dmenu -i -p "Mirror to" -theme-str 'window {width: 420px;}' <<<"$externals" 2>/dev/null) || exit 0
+mirror_menu() {
+    local externals pick
+    externals=$(swaymsg -t get_outputs -r |
+        jq -r '.[] | select(.active and (.name | startswith("eDP") | not)) | "\(.name)  (\(.make) \(.model))"')
+    [[ -n $externals ]] || { notify-send -t 4000 "Displays" "No external screen to mirror to"; return 0; }
+    if [[ $(wc -l <<<"$externals") -gt 1 ]]; then
+        pick=$(menu "Mirror to" 420 <<<"$BACK"$'\n'"$externals") || return 1
+    else
+        pick=$externals
+    fi
+    "$toggle" mirror --output "${pick%% *}"
+}
+
+save_menu() {
+    # Existing profile → update its positions (keeps its matching rules).
+    # New name → new profile above the `other` fallback.
+    local existing pick name ok layout out args=()
+    existing=$("$kprofile" list | grep -v 'fallback' | sed 's/\t\[active\]/   (active)/')
+    while :; do
+        pick=$(menu "Save layout as" 460 -mesg "Pick a profile to update, or type a new name" \
+            <<<"$BACK"$'\n'"$existing") || return 1
+        name=${pick%%   (active)}
+        name=${name//[[:space:]]/}
+        [[ -n $name ]] || continue
+        if grep -qx "$name" <<<"$("$kprofile" list | cut -f1)"; then
+            ok=$(menu "Update '$name'?" 460 \
+                -mesg "Rewrites positions/rotation of '$name' from the current screens; keeps its matching rules" \
+                <<<$'Update\n'"$BACK") || continue
+            [[ $ok == Update ]] || continue
+            args=()
         else
-            pick=$externals
+            layout=$(menu "Workspaces for '$name'" 460 \
+                -mesg "default = like laptop/other · work = the work-desk workspace map" \
+                <<<$'default\nwork\n'"$BACK") || continue
+            args=(--layout "$layout")
         fi
-        "$toggle" mirror --output "${pick%% *}"
-        ;;
-    *Arrange*)
-        wdisplays >/dev/null 2>&1 &
-        notify-send -t 8000 "Displays" "To keep a layout: copy positions from 'swaymsg -t get_outputs' into a kanshi profile (kanshi/.config/kanshi/config)"
-        ;;
-esac
+        if out=$("$kprofile" save "$name" "${args[@]}" 2>&1); then
+            notify-send -t 8000 "Displays" "$out"
+        else
+            notify-send -u critical -t 10000 "Displays: not saved" "$out"
+        fi
+        return 0
+    done
+}
+
+# Actions for one profile. 0 = done, 1 = back to the profile list.
+profile_actions() {
+    local name=$1 line=$2 screens=$3 actions act ok out
+    actions="$BACK"$'\n'"󰏫  Edit in nvim (line $line)"
+    [[ $name != other ]] && actions+=$'\n'"󰆴  Delete '$name'…"
+    while :; do
+        act=$(menu "$name" 760 -mesg "$name · $screens" <<<"$actions") || return 1
+        case "$act" in
+            *Edit*) edit_config "$line"; return 0 ;;
+            *Delete*)
+                ok=$(menu "Delete '$name'?" 460 -mesg "A backup is kept in ~/.cache/kanshi-profile/" \
+                    <<<"$BACK"$'\nDelete') || continue
+                [[ $ok == Delete ]] || continue
+                if out=$("$kprofile" delete "$name" 2>&1); then
+                    notify-send -t 8000 "Displays" "$out"
+                else
+                    notify-send -u critical -t 10000 "Displays: not deleted" "$out"
+                fi
+                return 0
+                ;;
+        esac
+    done
+}
+
+profiles_menu() {
+    # Saved profiles: active / fits-now markers and their screens.
+    # kanshi picks the profile itself (first match) — this is view/edit/delete.
+    local rows=() names=() lines=() screens_of=() r n tags line screens mark list i
+    while :; do
+        mapfile -t rows < <("$kprofile" list --long)
+        (( ${#rows[@]} )) || { notify-send -t 4000 "Displays" "No kanshi profiles found"; return 0; }
+        names=() lines=() screens_of=() list="$BACK"
+        for r in "${rows[@]}"; do
+            # tab is IFS-whitespace, so empty fields would collapse: tags is "-" when empty
+            IFS=$'\t' read -r n tags line screens <<<"$r"
+            [[ $tags == - ]] && tags=""
+            names+=("$n"); lines+=("$line"); screens_of+=("$screens")
+            mark="  "
+            [[ $tags == *active* ]] && mark="● "
+            [[ $tags == *fits* ]] && mark="○ "
+            list+=$'\n'$(printf '%s%-10s %s%s' "$mark" "$n" "$screens" "${tags:+   [$tags]}")
+        done
+        i=$(menu "Profiles" 760 -format i \
+            -mesg "● active · ○ fits these screens · kanshi chooses the first match itself" \
+            <<<"$list") || return 1
+        [[ $i =~ ^[0-9]+$ ]] || return 1
+        (( i == 0 )) && return 1           # row 0 is Back (-format i returns the index)
+        i=$((i - 1))
+        profile_actions "${names[$i]}" "${lines[$i]}" "${screens_of[$i]}" && return 0
+    done
+}
+
+# ---- main menu ----------------------------------------------------------------
+
+while :; do
+    profile=$(current_profile)
+    mirror_item='󰍺  Mirror laptop…'
+    swaymsg -t get_tree -r | jq -e --arg t "$mirror_title" \
+        '.. | objects | select(.app_id? == "at.yrlf.wl_mirror" and .name? == $t)' >/dev/null &&
+        mirror_item='󰍺  Stop mirroring'
+
+    choice=$(printf '%s\n' \
+        "󰑓  Re-apply layout" \
+        "󰍹  Identify screens" \
+        "$mirror_item" \
+        "󰹑  Arrange screens (wdisplays)" \
+        "󰆓  Save layout as profile…" \
+        "󰕮  Profiles…" \
+        "󰏫  Edit profiles file" |
+        menu "Displays${profile:+ · $profile}" 380) || exit 0
+
+    case "$choice" in
+        *Re-apply*)
+            systemctl --user reload kanshi.service
+            notify-send -t 3000 "Displays" "Re-applied kanshi profile${profile:+ '$profile'}"
+            ;;
+        *Identify*)
+            # Each physical screen shows the label of the input it is displaying.
+            swaymsg -t get_outputs -r |
+                jq -r '.[] | select(.active) | "\(.name)\t\(.make) \(.model)"' |
+                while IFS=$'\t' read -r name model; do
+                    (timeout 10 swaynag -o "$name" -t warning \
+                        -m "THIS SCREEN = $name   ($model)${profile:+   · profile: $profile}" >/dev/null 2>&1 &)
+                done
+            ;;
+        *Stop\ mirroring*) "$toggle" extend ;;
+        *Mirror*) mirror_menu || continue ;;
+        *Arrange*)
+            wdisplays >/dev/null 2>&1 &
+            notify-send -t 8000 "Displays" "Drag the screens, Apply — then \$mod+F7 → Save layout as profile to keep it"
+            ;;
+        *Save\ layout*) save_menu || continue ;;
+        *Profiles…*) profiles_menu || continue ;;
+        *Edit\ profiles*) edit_config ;;
+    esac
+    exit 0
+done

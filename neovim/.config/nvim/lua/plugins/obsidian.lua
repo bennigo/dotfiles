@@ -90,18 +90,9 @@ local function setup()
       if title and title:match("^%d%d%d%d%-%d%d%-%d%d$") then
         return title
       end
-      -- Create note IDs in a Zettelkasten format with a timestamp and a suffix.
-      local suffix = ""
-      if title ~= nil then
-        -- If title is given, transform it into valid file name.
-        suffix = title:gsub(" ", "-"):gsub("[^A-Za-z0-9-]", ""):lower()
-      else
-        -- If title is nil, just add 4 random uppercase letters to the suffix.
-        for _ = 1, 4 do
-          suffix = suffix .. string.char(math.random(65, 90))
-        end
-      end
-      return tostring(os.time()) .. "-" .. suffix
+      -- Zettelkasten "<epoch>-<slug>"; user.slug transliterates Icelandic
+      -- letters first (the old ASCII strip turned "stjórnar" into "stjrnar").
+      return require("user.slug").note_id(title)
     end,
 
     -- Optional, customize how note file names are generated given the ID, target directory, and title.
@@ -237,9 +228,6 @@ local function setup()
           return "property"
         end,
 
-        meeting_type = function()
-          return "TEST ⏰ 🕛"
-        end,
       },
 
       -- A map for configuring unique directories and paths for specific templates
@@ -247,34 +235,18 @@ local function setup()
       customizations = {
         template_resource = {
           note_id_func = function(title)
-            local suffix = ""
-            if title ~= nil then
-              -- If title is given, transform it into valid file name.
-              suffix = title:gsub(" ", "-"):gsub("[^A-Za-z0-9-]", ""):lower()
-            else
-              -- If title is nil, just add 4 random uppercase letters to the suffix.
-              for _ = 1, 4 do
-                suffix = suffix .. string.char(math.random(65, 90))
-              end
-            end
-            return tostring(os.time()) .. "-" .. suffix
+            return require("user.slug").note_id(title)
           end,
           notes_subdir = "3.Resources",
         },
 
+        -- KÍ board meetings go straight to the KI area (not 0.Inbox).
+        -- Title e.g. "KÍ stjórnarfundur 45" -> 1796…-ki-stjornarfundur-45.md
         template_ki_stjorn_meeting = {
-          -- This function currently only receives the note title as an input
           note_id_func = function(title)
-            local suffix = ""
-            if title ~= nil then
-              suffix = title:gsub(" ", "-"):gsub("[^A-Za-z0-9-]", ""):lower()
-            else
-              suffix = "ki_stjonarfundur"
-            end
-            vim.notify(vim.inspect(title), vim.log.levels.DEBUG, { title = "Using template: " })
-
-            return tostring(os.time()) .. "-" .. suffix
+            return require("user.slug").note_id(title, "ki-stjornarfundur")
           end,
+          notes_subdir = "2.Areas/KI",
         },
       },
     },
