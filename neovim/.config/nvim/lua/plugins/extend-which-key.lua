@@ -50,6 +50,11 @@ return {
         { "<leader>aip", desc = "Compose Pi prompt" },
         { "<leader>aik", desc = "Kill Pi terminal" },
         { "<leader>aiR", desc = "Restart Pi" },
+        {
+          "<leader>ah",
+          icon = "🔀",
+          group = "+herdr agents",
+        },
         -- CodeCompanion (local Ollama chat/inline edit)
         {
           "<leader>C",
