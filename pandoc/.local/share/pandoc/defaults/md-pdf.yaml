@@ -8,3 +8,5 @@ variables:
   monofont: DejaVu Sans Mono
   linestretch: 1.25   # a little extra leading — easier to read
   colorlinks: true
+include-in-header:
+  - ${USERDATA}/latex/hyphenation-is.tex
