@@ -202,6 +202,19 @@ type = "shell"
 command = "~/.local/bin/herdr-remote-control"
 description = "claude remote control (focus or create tab)"
 
+[[keys.command]]
+# alt+c (DIRECT, no prefix) — jump between Neovim and its Claude Code pane
+# (Neovim's optional herdr mode, `:ClaudeHerdr on`, lua/user/claude_herdr.lua).
+#
+# Needs herdr, not Neovim: inside the Claude pane the key goes to Claude Code and
+# Neovim never hears it. herdr-claude-toggle jumps only between panes Neovim paired
+# ($XDG_RUNTIME_DIR/claude-herdr/); in every other pane it forwards alt+c with
+# `herdr pane send-keys`, so Neovim's <M-c> (Snacks float) works as before.
+key = "alt+c"
+type = "shell"
+command = "~/.local/bin/herdr-claude-toggle"
+description = "Neovim <-> Claude Code pane (forwards alt+c elsewhere)"
+
 [experimental]
 # Render Kitty graphics locally for attached clients, so image previews work
 # INSIDE a herdr pane (ranger figure browsing for gps_plot). The outer terminal

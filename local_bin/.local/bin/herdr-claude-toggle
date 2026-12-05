@@ -1,0 +1,46 @@
+#!/bin/bash
+# Alt+C between Neovim and its Claude Code herdr pane (claude_herdr.lua "herdr mode").
+#
+# Bound in herdr's config.toml as a DIRECT key (alt+c, type = "shell"), so herdr
+# sees the key before any pane — needed because inside the Claude pane the key
+# would otherwise go to Claude Code, and Neovim never hears it.
+#   * focused pane is one half of a Neovim↔Claude pair → focus the other half
+#   * anything else → forward alt+c to the focused pane unchanged, so Neovim's
+#     <M-c> (Snacks float, or open the herdr pane) and every other app behave as before
+#
+# Pairs are written by Neovim (lua/user/claude_herdr.lua) as
+#   $XDG_RUNTIME_DIR/claude-herdr/<pane id, ':'→'_'>   containing the partner pane id
+#
+# Usage: herdr-claude-toggle             toggle / forward (the keybinding)
+#        herdr-claude-toggle focus ID    focus any pane by id (used by Neovim)
+
+set -u
+HERDR="${HERDR_BIN_PATH:-$HOME/.local/bin/herdr}"
+DIR="${XDG_RUNTIME_DIR:-/tmp}/claude-herdr"
+SOCK="${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}"
+
+# The CLI has no "focus pane by id"; the socket API does (pane.focus).
+focus() {
+    printf '{"id":"claude-toggle","method":"pane.focus","params":{"pane_id":"%s"}}\n' "$1" |
+        socat -t2 - UNIX-CONNECT:"$SOCK" 2>/dev/null | grep -q '"result"'
+}
+
+if [[ "${1:-}" == focus ]]; then
+    focus "${2:?pane id}"
+    exit
+fi
+
+# Without HERDR_PANE_ID, `pane current` answers with the *focused* pane.
+cur=$(env -u HERDR_PANE_ID "$HERDR" pane current 2>/dev/null | jq -r '.result.pane.pane_id // empty')
+[[ -z "$cur" ]] && exit 0
+
+pair="$DIR/${cur//:/_}"
+if [[ -f "$pair" ]]; then
+    partner=$(<"$pair")
+    if "$HERDR" pane get "$partner" >/dev/null 2>&1 && focus "$partner"; then
+        exit 0
+    fi
+    rm -f "$pair" # partner is gone: forget the pair, fall through
+fi
+
+exec "$HERDR" pane send-keys "$cur" alt+c

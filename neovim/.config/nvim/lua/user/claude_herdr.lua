@@ -6,7 +6,8 @@
 -- so selections, @-mentions, diffs and diagnostics work exactly as with the
 -- float. Differences: the pane is a real herdr agent (sidebar status,
 -- notifications, `herdr agent …`, the <leader>ah bridge), it survives closing
--- Neovim, and <M-c> focuses the pane rather than toggling a float.
+-- Neovim, and <M-c> jumps between the two panes rather than toggling a float
+-- (herdr binds alt+c → herdr-claude-toggle; see below).
 --
 -- Off by default. Enable with any of:
 --   NVIM_CLAUDE_HERDR=1 nvim …        (env, at startup)
@@ -47,6 +48,7 @@ function M.alive()
   if run({ "herdr", "pane", "get", M.pane_id }) then
     return true
   end
+  drop_pair(M.pane_id)
   M.pane_id = nil
   return false
 end
@@ -56,7 +58,35 @@ function M.active()
   return M.enabled() and in_herdr() and M.alive()
 end
 
+-- <M-c> back and forth: inside the Claude pane the key goes to Claude Code, so
+-- herdr itself binds alt+c to `herdr-claude-toggle`, which jumps between the two
+-- panes of a pair written here and forwards the key everywhere else.
+local PAIR_DIR = (vim.env.XDG_RUNTIME_DIR or "/tmp") .. "/claude-herdr"
+
+local function pair_file(pane)
+  return PAIR_DIR .. "/" .. pane:gsub(":", "_")
+end
+
+local function write_pair(nvim_pane, claude_pane)
+  vim.fn.mkdir(PAIR_DIR, "p")
+  vim.fn.writefile({ claude_pane }, pair_file(nvim_pane))
+  vim.fn.writefile({ nvim_pane }, pair_file(claude_pane))
+end
+
+local function drop_pair(claude_pane)
+  if claude_pane then
+    os.remove(pair_file(claude_pane))
+  end
+  if vim.env.HERDR_PANE_ID then
+    os.remove(pair_file(vim.env.HERDR_PANE_ID))
+  end
+end
+
 local function focus_pane()
+  -- `herdr agent focus` only knows agent panes; the socket's pane.focus takes any pane id.
+  if vim.fn.executable("herdr-claude-toggle") == 1 and run({ "herdr-claude-toggle", "focus", M.pane_id }) then
+    return
+  end
   run({ "herdr", "agent", "focus", M.pane_id })
 end
 
@@ -95,6 +125,7 @@ function H.open(cmd_string, env_table, _, focus)
     return
   end
   M.pane_id = vim.json.decode(res.stdout).result.pane.pane_id
+  write_pair(vim.env.HERDR_PANE_ID, M.pane_id)
   -- Typed into the pane's shell, so when Claude exits you keep a shell there.
   run({ "herdr", "pane", "run", M.pane_id, cmd_string })
 end
@@ -103,6 +134,7 @@ function H.close()
   if M.alive() then
     run({ "herdr", "pane", "close", M.pane_id })
   end
+  drop_pair(M.pane_id)
   M.pane_id = nil
 end
 
