@@ -46,7 +46,11 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
   with `NVIM_CLAUDE_HERDR=1` / `vim.g.claude_herdr = true`. A custom claudecode terminal provider splits
   a herdr pane to the right (with the IDE env `CLAUDE_CODE_SSE_PORT`, `ENABLE_IDE_INTEGRATION`) and types
   the claude command there; the MCP/WebSocket bridge (selections, diffs, diagnostics) is unchanged.
-  `<M-c>` then focuses the pane (a pane can't be hidden), `<leader>acp`/`ace` paste into it. While off,
+  `<M-c>` jumps between Neovim and the pane in **both** directions (a pane can't be hidden). That needs
+  herdr: in the Claude pane the key goes to Claude Code, so herdr binds a direct `alt+c` to
+  `herdr-claude-toggle`, which jumps between the panes Neovim pairs in `$XDG_RUNTIME_DIR/claude-herdr/`
+  (written on open, removed on close) and forwards `alt+c` unchanged to every other pane (so the Snacks
+  float toggle still works). `<leader>acp`/`ace` paste into the pane. While off,
   or outside herdr, every call is delegated to the Snacks provider — needed because claudecode falls back
   to the *native* terminal, not Snacks, when a custom provider reports unavailable.
 
