@@ -81,7 +81,7 @@
 | Script | Purpose |
 |--------|---------|
 | `claude-notify` | Forward Claude Code notification hooks to Mako via notify-send |
-| `herdr-claude-toggle` | herdr's direct `alt+c`: jump between Neovim and its Claude Code pane (pairs in `$XDG_RUNTIME_DIR/claude-herdr/`, written by `user/claude_herdr.lua`), else forward `alt+c` to the focused pane. `focus ID` focuses any pane via the socket's `pane.focus` (the CLI has no focus-by-id). Needs `socat`, `jq` |
+| `herdr-pair-toggle` | herdr's direct `alt+c` / `alt+p` (`herdr-pair-toggle claude alt+c`, `… pi alt+p`): jump between Neovim and its Claude Code / Pi pane (pairs in `$XDG_RUNTIME_DIR/herdr-pair/<name>/`, written by `user/herdr_pane.lua`), else forward the key to the focused pane. `focus ID` focuses any pane via the socket's `pane.focus` (the CLI has no focus-by-id). Needs `socat`, `jq` |
 
 ### Audio / Notifications
 | Script | Purpose |

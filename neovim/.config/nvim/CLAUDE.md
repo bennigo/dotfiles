@@ -48,9 +48,10 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
   the claude command there; the MCP/WebSocket bridge (selections, diffs, diagnostics) is unchanged.
   `<M-c>` jumps between Neovim and the pane in **both** directions (a pane can't be hidden). That needs
   herdr: in the Claude pane the key goes to Claude Code, so herdr binds a direct `alt+c` to
-  `herdr-claude-toggle`, which jumps between the panes Neovim pairs in `$XDG_RUNTIME_DIR/claude-herdr/`
-  (written on open, removed on close) and forwards `alt+c` unchanged to every other pane (so the Snacks
-  float toggle still works). `<leader>acp`/`ace` paste into the pane. While off,
+  `herdr-pair-toggle claude alt+c`, which jumps between the panes Neovim pairs in
+  `$XDG_RUNTIME_DIR/herdr-pair/claude/` (written on open, removed on close) and forwards `alt+c` unchanged
+  to every other pane (so the Snacks float toggle still works). Pane handling is shared with Pi in
+  `lua/user/herdr_pane.lua`. `<leader>acp`/`ace` paste into the pane. While off,
   or outside herdr, every call is delegated to the Snacks provider — needed because claudecode falls back
   to the *native* terminal, not Snacks, when a custom provider reports unavailable.
 
@@ -118,6 +119,12 @@ This is a production IDE for scientific computing (GPS/GNSS data processing), kn
    LazyVim's and `rhs == false` cancels it. `]]` / `[[` keep the reference jumps. A plugin-level
    `keys = { { "<a-p>", false } }` does **not** work — that targets lazy.nvim's proxy-key list, a
    different mechanism.
+
+**Optional herdr-pane mode** (same as Claude Code): `:PiHerdr on|off|toggle`, `NVIM_PI_HERDR=1` or
+`vim.g.pi_herdr = true`. Pi runs in a herdr pane to the right (shared `lua/user/herdr_pane.lua`); `<M-p>`
+jumps between the panes (herdr binds a direct `alt+p` → `herdr-pair-toggle pi alt+p`, forwarded unchanged
+elsewhere); `<leader>ais`/`aip` submit via `herdr agent prompt` (a fresh pane gets 2.5 s to start; on
+failure the prompt goes to the `+` register); `<leader>aik`/`aiR` close/reopen the pane. Ignored outside herdr.
 
 **Approach**: Terminal wrapper (no dedicated Neovim plugin exists for pi). Pi's SDK and RPC mode could enable deeper integration later, but the terminal wrapper works well and mirrors the Claude Code pattern.
 

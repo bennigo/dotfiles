@@ -203,17 +203,24 @@ command = "~/.local/bin/herdr-remote-control"
 description = "claude remote control (focus or create tab)"
 
 [[keys.command]]
-# alt+c (DIRECT, no prefix) — jump between Neovim and its Claude Code pane
-# (Neovim's optional herdr mode, `:ClaudeHerdr on`, lua/user/claude_herdr.lua).
+# alt+c / alt+p (DIRECT, no prefix) — jump between Neovim and its Claude Code /
+# Pi pane (Neovim's optional herdr mode: `:ClaudeHerdr on`, `:PiHerdr on`;
+# lua/user/herdr_pane.lua).
 #
-# Needs herdr, not Neovim: inside the Claude pane the key goes to Claude Code and
-# Neovim never hears it. herdr-claude-toggle jumps only between panes Neovim paired
-# ($XDG_RUNTIME_DIR/claude-herdr/); in every other pane it forwards alt+c with
-# `herdr pane send-keys`, so Neovim's <M-c> (Snacks float) works as before.
+# Needs herdr, not Neovim: inside the agent pane the key goes to the agent and
+# Neovim never hears it. herdr-pair-toggle jumps only between panes Neovim paired
+# ($XDG_RUNTIME_DIR/herdr-pair/<name>/); in every other pane it forwards the key
+# with `herdr pane send-keys`, so Neovim's <M-c>/<M-p> (Snacks floats) work as before.
 key = "alt+c"
 type = "shell"
-command = "~/.local/bin/herdr-claude-toggle"
+command = "~/.local/bin/herdr-pair-toggle claude alt+c"
 description = "Neovim <-> Claude Code pane (forwards alt+c elsewhere)"
+
+[[keys.command]]
+key = "alt+p"
+type = "shell"
+command = "~/.local/bin/herdr-pair-toggle pi alt+p"
+description = "Neovim <-> Pi pane (forwards alt+p elsewhere)"
 
 [experimental]
 # Render Kitty graphics locally for attached clients, so image previews work
