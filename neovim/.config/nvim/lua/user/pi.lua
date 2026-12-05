@@ -12,6 +12,16 @@
 --      on every terminal buffer — this is what survives a `:cd`, since Snacks
 --      terminal ids include the *current working directory* and `v:count`.
 
+--
+-- ── Optional herdr mode ───────────────────────────────────────────────────
+-- Like Claude Code (user/claude_herdr.lua), Pi can run in a herdr pane to the
+-- right instead of the float: `:PiHerdr on|off|toggle`, `NVIM_PI_HERDR=1` or
+-- `vim.g.pi_herdr = true`. Ignored outside herdr. <M-p> then jumps between the
+-- panes (herdr binds alt+p → `herdr-pair-toggle pi alt+p`), send/compose submit
+-- via `herdr agent prompt`, kill/restart close/reopen the pane.
+
+local hp = require("user.herdr_pane")
+
 local M = {}
 
 --- `pi` lives in the npm-global bin dir, which is NOT on the session PATH when
@@ -73,6 +83,16 @@ function M.setup()
   M._did_setup = true
 
   local pi_term = nil -- tracked Snacks terminal object
+  local pane = hp.new("pi") -- herdr-mode pane
+
+  local function use_herdr()
+    return hp.flag("pi_herdr", "NVIM_PI_HERDR") and hp.in_herdr()
+  end
+
+  ---@param focus boolean|nil
+  local function open_pi_pane(focus)
+    return pane:open(vim.fn.shellescape(pi_cmd()), { PATH = patched_env() }, focus)
+  end
 
   --- Resolve the live pi terminal: tracked object first, then Snacks metadata.
   ---@return snacks.win? term
@@ -136,6 +156,10 @@ function M.setup()
   end
 
   local function toggle_pi()
+    if use_herdr() then
+      open_pi_pane(true) -- a pane can't hide: open or focus
+      return
+    end
     local term = get_pi_term()
     if not term then
       open_pi_terminal()
@@ -151,6 +175,10 @@ function M.setup()
 
   --- Focus the pi float, showing it if hidden. Never hides it.
   local function focus_pi()
+    if use_herdr() then
+      open_pi_pane(true)
+      return
+    end
     local term = ensure_pi_term()
     if term and not term:valid() then
       term:show()
@@ -163,6 +191,22 @@ function M.setup()
   local function send_to_pi(text)
     if text == "" then
       vim.notify("Empty prompt — nothing to send", vim.log.levels.WARN)
+      return
+    end
+    if use_herdr() then
+      local function submit()
+        if pane:send(text, true) then
+          vim.notify("Sent to Pi", vim.log.levels.INFO)
+        else
+          vim.fn.setreg("+", text)
+          vim.notify("Pi pane not ready — prompt copied to + register", vim.log.levels.WARN)
+        end
+      end
+      if pane:alive() then
+        submit()
+      elseif open_pi_pane(true) then
+        vim.defer_fn(submit, 2500) -- pi needs a moment before herdr sees it as an agent
+      end
       return
     end
     focus_pi()
@@ -178,6 +222,11 @@ function M.setup()
   end
 
   local function kill_pi_term()
+    if use_herdr() and pane:alive() then
+      pane:close()
+      vim.notify("Pi pane closed", vim.log.levels.INFO)
+      return true
+    end
     local term = get_pi_term()
     if not term then
       vim.notify("No Pi terminal running", vim.log.levels.WARN)
@@ -247,8 +296,14 @@ function M.setup()
 
   vim.keymap.set("n", "<leader>aiR", function()
     kill_pi_term()
-    open_pi_terminal()
+    if use_herdr() then
+      open_pi_pane(true)
+    else
+      open_pi_terminal()
+    end
   end, { desc = "Restart Pi" })
+
+  hp.flag_command("PiHerdr", "pi_herdr", "NVIM_PI_HERDR", "Pi")
 
   -- Exposed for tests / :lua calls
   M.toggle = toggle_pi
@@ -258,6 +313,7 @@ function M.setup()
   M.open = open_pi_terminal
   M.get_term = get_pi_term
   M.get_channel = get_pi_channel
+  M.pane = pane
 end
 
 return M

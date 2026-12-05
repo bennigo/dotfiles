@@ -1,0 +1,50 @@
+#!/bin/bash
+# Jump between Neovim and its agent pane (Claude Code, Pi) in herdr.
+#
+# Neovim's optional "herdr mode" (lua/user/herdr_pane.lua) runs an agent in a
+# herdr pane next to it and pairs the two panes. Inside the agent pane the toggle
+# key goes to the agent and Neovim never hears it, so herdr binds the key
+# directly (config.toml: alt+c → claude, alt+p → pi) to this script:
+#   * focused pane is one half of a <name> pair → focus the other half
+#   * anything else → forward <key> unchanged to the focused pane, so Neovim's
+#     own <M-c>/<M-p> (Snacks floats, or opening the pane) and every other app
+#     behave as before
+#
+# Pairs: $XDG_RUNTIME_DIR/herdr-pair/<name>/<pane id, ':'→'_'> = partner pane id
+#
+# Usage: herdr-pair-toggle NAME KEY     toggle / forward (the keybinding)
+#        herdr-pair-toggle focus ID     focus any pane by id (used by Neovim)
+
+set -u
+HERDR="${HERDR_BIN_PATH:-$HOME/.local/bin/herdr}"
+SOCK="${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}"
+
+# The CLI has no "focus pane by id"; the socket API does (pane.focus).
+focus() {
+    printf '{"id":"pair-toggle","method":"pane.focus","params":{"pane_id":"%s"}}\n' "$1" |
+        socat -t2 - UNIX-CONNECT:"$SOCK" 2>/dev/null | grep -q '"result"'
+}
+
+if [[ "${1:-}" == focus ]]; then
+    focus "${2:?pane id}"
+    exit
+fi
+
+NAME="${1:?usage: herdr-pair-toggle NAME KEY}"
+KEY="${2:?usage: herdr-pair-toggle NAME KEY}"
+DIR="${XDG_RUNTIME_DIR:-/tmp}/herdr-pair/$NAME"
+
+# Without HERDR_PANE_ID, `pane current` answers with the *focused* pane.
+cur=$(env -u HERDR_PANE_ID "$HERDR" pane current 2>/dev/null | jq -r '.result.pane.pane_id // empty')
+[[ -z "$cur" ]] && exit 0
+
+pair="$DIR/${cur//:/_}"
+if [[ -f "$pair" ]]; then
+    partner=$(<"$pair")
+    if "$HERDR" pane get "$partner" >/dev/null 2>&1 && focus "$partner"; then
+        exit 0
+    fi
+    rm -f "$pair" # partner is gone: forget the pair, fall through
+fi
+
+exec "$HERDR" pane send-keys "$cur" "$KEY"
