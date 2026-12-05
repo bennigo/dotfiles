@@ -40,6 +40,31 @@ local function run(cmd)
   return res and res.code == 0, res
 end
 
+-- <M-c> back and forth: inside the Claude pane the key goes to Claude Code, so
+-- herdr itself binds alt+c to `herdr-claude-toggle`, which jumps between the two
+-- panes of a pair written here and forwards the key everywhere else.
+local PAIR_DIR = (vim.env.XDG_RUNTIME_DIR or "/tmp") .. "/claude-herdr"
+
+local function pair_file(pane)
+  return PAIR_DIR .. "/" .. (pane:gsub(":", "_"))
+end
+
+local function write_pair(nvim_pane, claude_pane)
+  vim.fn.mkdir(PAIR_DIR, "p")
+  vim.fn.writefile({ claude_pane }, pair_file(nvim_pane))
+  vim.fn.writefile({ nvim_pane }, pair_file(claude_pane))
+end
+
+local function drop_pair(claude_pane)
+  if claude_pane then
+    os.remove(pair_file(claude_pane))
+  end
+  if vim.env.HERDR_PANE_ID then
+    os.remove(pair_file(vim.env.HERDR_PANE_ID))
+  end
+end
+
+-- (defined after the pair helpers: a `local function` is only visible below it)
 --- Is our Claude pane still open?
 function M.alive()
   if not M.pane_id then
@@ -56,30 +81,6 @@ end
 --- True when Claude Code currently lives in a herdr pane (used by the prompt helpers).
 function M.active()
   return M.enabled() and in_herdr() and M.alive()
-end
-
--- <M-c> back and forth: inside the Claude pane the key goes to Claude Code, so
--- herdr itself binds alt+c to `herdr-claude-toggle`, which jumps between the two
--- panes of a pair written here and forwards the key everywhere else.
-local PAIR_DIR = (vim.env.XDG_RUNTIME_DIR or "/tmp") .. "/claude-herdr"
-
-local function pair_file(pane)
-  return PAIR_DIR .. "/" .. pane:gsub(":", "_")
-end
-
-local function write_pair(nvim_pane, claude_pane)
-  vim.fn.mkdir(PAIR_DIR, "p")
-  vim.fn.writefile({ claude_pane }, pair_file(nvim_pane))
-  vim.fn.writefile({ nvim_pane }, pair_file(claude_pane))
-end
-
-local function drop_pair(claude_pane)
-  if claude_pane then
-    os.remove(pair_file(claude_pane))
-  end
-  if vim.env.HERDR_PANE_ID then
-    os.remove(pair_file(vim.env.HERDR_PANE_ID))
-  end
 end
 
 local function focus_pane()
