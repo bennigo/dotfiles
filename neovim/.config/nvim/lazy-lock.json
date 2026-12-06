@@ -10,7 +10,7 @@
   "clangd_extensions.nvim": { "branch": "main", "commit": "78c2ecd659d54972be17aa6ba2deac3c53223b80" },
   "claudecode.nvim": { "branch": "main", "commit": "b9a7edf6056c0e8995c75634f588413b3b83ac01" },
   "cmake-tools.nvim": { "branch": "master", "commit": "782a254c62a61af1d4febddd0d6dbc5ea414a027" },
-  "codecompanion.nvim": { "branch": "main", "commit": "4280952b68a00f213c19f1783dd5e215d27f0dbb" },
+  "codecompanion.nvim": { "branch": "main", "commit": "fa45923110df2424132e3a9b5708361a5d1bb5af" },
   "codediff.nvim": { "branch": "main", "commit": "5e9cbc13c5b542813a43217cb2d8d4cd30854899" },
   "conform.nvim": { "branch": "master", "commit": "3b3a6a296e1bb25ae31d7f41db53be7913a3ed82" },
   "dial.nvim": { "branch": "master", "commit": "f2634758455cfa52a8acea6f142dcd6271a1bf57" },
