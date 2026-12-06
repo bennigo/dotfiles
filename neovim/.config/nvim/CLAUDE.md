@@ -168,7 +168,7 @@ in the `pandoc` stow package (`~/.local/share/pandoc/defaults/md-{common,pdf,typ
 
 **Files**: `lua/user/prose.lua` + `lua/plugins/prose.lua`; scripts `greynir-lint`, `read-aloud`
 **Keymaps** (markdown/text/gitcommit buffers): `<leader>mg` Greynir check, `<leader>mG` toggle check on
-save, `<leader>ma` apply suggestion under cursor, `<leader>mc` clear; `<leader>mr` read aloud from cursor
+save, `<leader>ma` apply suggestion under cursor, `<leader>mc` clear, `z=` on a Greynir diagnostic lists its suggestion first, then Vim spelling suggestions (plain `z=` elsewhere); `<leader>mr` read aloud from cursor
 (visual: selection; again = stop), `<leader>ms` stop. Command `:Greynir [clear|toggle]`.
 
 - GreynirCorrect (`uv tool install reynir-correct`) does a full parse — ≈1–2 s/page — so it never runs
