@@ -75,25 +75,75 @@ function M.clear(buf)
   vim.diagnostic.reset(ns, buf or 0)
 end
 
---- Replace the Greynir diagnostic under the cursor with its suggestion.
-function M.apply()
-  local buf = vim.api.nvim_get_current_buf()
+--- The Greynir diagnostic under the cursor, if any.
+---@return vim.Diagnostic?
+local function diag_at_cursor()
   local lnum, col = unpack(vim.api.nvim_win_get_cursor(0))
   lnum = lnum - 1
-  for _, d in ipairs(vim.diagnostic.get(buf, { namespace = ns })) do
-    local inside = (lnum > d.lnum or (lnum == d.lnum and col >= d.col))
+  for _, d in ipairs(vim.diagnostic.get(0, { namespace = ns })) do
+    if (lnum > d.lnum or (lnum == d.lnum and col >= d.col))
       and (lnum < d.end_lnum or (lnum == d.end_lnum and col < d.end_col))
-    if inside then
-      local s = d.user_data and d.user_data.suggest
-      if not s or s == "" then
-        notify("engin tillaga: " .. d.message, vim.log.levels.WARN)
-        return
-      end
-      vim.api.nvim_buf_set_text(buf, d.lnum, d.col, d.end_lnum, d.end_col, { s })
-      return
+    then
+      return d
     end
   end
-  notify("engin Greynir-athugasemd hér", vim.log.levels.WARN)
+end
+
+---@param d vim.Diagnostic
+local function apply_diag(d)
+  vim.api.nvim_buf_set_text(0, d.lnum, d.col, d.end_lnum, d.end_col, { d.user_data.suggest })
+  -- the replaced range is fixed: drop just this diagnostic, keep the rest.
+  -- get() returns fresh copies (positions already moved by the edit), so
+  -- match on line + code + message instead of identity.
+  local rest = vim.tbl_filter(function(x)
+    return not (x.lnum == d.lnum and x.code == d.code and x.message == d.message)
+  end, vim.diagnostic.get(0, { namespace = ns }))
+  vim.diagnostic.set(ns, 0, rest)
+end
+
+--- Replace the Greynir diagnostic under the cursor with its suggestion.
+function M.apply()
+  local d = diag_at_cursor()
+  if not d then
+    notify("engin Greynir-athugasemd hér", vim.log.levels.WARN)
+  elseif not (d.user_data and d.user_data.suggest and d.user_data.suggest ~= "") then
+    notify("engin tillaga: " .. d.message, vim.log.levels.WARN)
+  else
+    apply_diag(d)
+  end
+end
+
+--- z= with Greynir: on a Greynir diagnostic that has a suggestion, offer it
+--- first, followed by Vim's spelling suggestions for the word under the
+--- cursor; anywhere else this is plain z= (counts like 2z= keep working).
+function M.spell_suggest()
+  local d = diag_at_cursor()
+  local g = d and d.user_data and d.user_data.suggest
+  if not g or g == "" then
+    vim.api.nvim_feedkeys((vim.v.count > 0 and vim.v.count or "") .. "z=", "n", false)
+    return
+  end
+  local word = vim.fn.expand("<cword>")
+  local items = { { label = ("Greynir: %s  (%s)"):format(g, d.message), greynir = true } }
+  for _, s in ipairs(word ~= "" and vim.fn.spellsuggest(word, 15) or {}) do
+    table.insert(items, { label = s, word = s })
+  end
+  vim.ui.select(items, {
+    prompt = ("Leiðrétting fyrir „%s“"):format(word),
+    format_item = function(i)
+      return i.label
+    end,
+  }, function(choice)
+    if not choice then
+      return
+    end
+    if choice.greynir then
+      apply_diag(d)
+    else
+      -- replace only the word under the cursor, like z= does
+      vim.cmd("normal! \"_ciw" .. choice.word)
+    end
+  end)
 end
 
 --- Toggle "check on save" for the current buffer.
@@ -185,6 +235,7 @@ function M.setup()
       map("n", "<leader>mG", M.toggle_on_save, "Greynir: toggle check on save")
       map("n", "<leader>ma", M.apply, "Greynir: apply suggestion")
       map("n", "<leader>mc", M.clear, "Greynir: clear")
+      map("n", "z=", M.spell_suggest, "Spelling suggestions (+ Greynir)")
       map("n", "<leader>mr", M.read_from_cursor, "Read aloud from cursor (toggle)")
       map("x", "<leader>mr", M.read_selection, "Read selection aloud")
       map("n", "<leader>ms", M.stop, "Stop reading aloud")
