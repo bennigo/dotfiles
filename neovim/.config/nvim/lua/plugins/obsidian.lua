@@ -248,6 +248,21 @@ local function setup()
           end,
           notes_subdir = "2.Areas/KI",
         },
+
+        -- VÍ volcano meetings (Grindavík small group, eldfjallafundir) live in
+        -- 2.Areas/VI_eldfjoll, like the existing notes there.
+        template_grindavik_meeting = {
+          note_id_func = function(title)
+            return require("user.slug").note_id(title, "grindavik-fundur")
+          end,
+          notes_subdir = "2.Areas/VI_eldfjoll",
+        },
+        template_VI_volcanic_activity_meeting = {
+          note_id_func = function(title)
+            return require("user.slug").note_id(title, "eldfjallafundur")
+          end,
+          notes_subdir = "2.Areas/VI_eldfjoll",
+        },
       },
     },
 
