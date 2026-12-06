@@ -16,6 +16,8 @@ variables:
   codefont: DejaVu Sans Mono
   fontsize: 11pt
   linestretch: 1.25
+include-in-header:
+  - ${USERDATA}/typst/tables.typ
 # Typst only reads files under its --root (default: cwd). Notes link images
 # elsewhere in the vault and mermaid.lua caches in ~/.cache, so open it up.
 pdf-engine-opts:
