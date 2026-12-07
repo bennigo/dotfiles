@@ -188,7 +188,8 @@ so the phone app / claude.ai/code can **start new sessions on this laptop** at a
 
 ```bash
 systemctl --user enable --now "claude-rc@$(systemd-escape --path ~/.dotfiles).service"
-journalctl --user -u 'claude-rc@*' -o cat -n 20     # "✔ Connected · <dir> · <branch>"
+systemctl --user list-units 'claude-rc@*'           # stdout is discarded (TUI redraw spam);
+                                                    # connection state: Code tab in the app
 ```
 
 - `--spawn same-dir --capacity 4` — no worktrees (obsidian-git would commit into them),

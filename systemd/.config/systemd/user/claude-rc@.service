@@ -36,6 +36,11 @@ WorkingDirectory=/%I
 # "Memory Pressure Guards"); 32 concurrent sessions is not a laptop number.
 ExecStart=/bin/zsh -lc 'unset ANTHROPIC_API_KEY; exec %h/.local/share/npm-global/bin/claude remote-control --name "${PWD:t}" --spawn same-dir --capacity 4'
 
+# The status line is a TUI redrawn every second (~3 lines/s per instance into the
+# journal). Drop stdout; errors still reach the journal via stderr.
+# Check connection state in the Claude app / claude.ai/code instead.
+StandardOutput=null
+
 Restart=on-failure
 RestartSec=30
 # Ctrl+C equivalent: lets claude close its sessions cleanly.
