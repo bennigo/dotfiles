@@ -1,0 +1,3 @@
+# WoWLAN: Intel AX211 — keep PCI wakeup enabled so magic packets can wake from s2idle
+# (phone → magic packet → e4:0d:36:59:f7:ea; NM applies iw wowlan on suspend)
+ACTION=="add", SUBSYSTEM=="pci", DRIVERS=="iwlwifi", ATTR{power/wakeup}="enabled"
