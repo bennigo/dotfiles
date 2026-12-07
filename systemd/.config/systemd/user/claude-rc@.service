@@ -1,0 +1,46 @@
+[Unit]
+Description=Claude Code Remote Control server in /%I (phone/browser → this laptop)
+Documentation=https://code.claude.com/docs/en/remote-control
+#
+# Template unit: the instance name is a systemd-escaped PATH, so one unit file
+# serves any directory:
+#
+#   systemctl --user enable --now "claude-rc@$(systemd-escape --path ~/notes/bgovault).service"
+#     → claude-rc@home-bgo-notes-bgovault.service, WorkingDirectory=/home/bgo/notes/bgovault
+#
+# While it runs, the Claude app / claude.ai/code lists "<dir-basename>" and can
+# START NEW sessions that run here, on this machine, with the full local
+# environment (vault, ~/.claude/skills, local MCP servers). See
+# claude-code/CLAUDE.md → "Remote Control".
+#
+# Session-scoped, like herdr.service: sessions get WAYLAND_DISPLAY/SWAYSOCK
+# (clipboard, notify-send, sway IPC) only after sway has imported them, which is
+# what sway-session.target → graphical-session.target guarantees.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=/%I
+
+# Login shell for PATH (uv, npm-global, ~/.local/bin) — same reason as herdr.service.
+#
+# `unset ANTHROPIC_API_KEY`: ~/.zshenv exports it for other tools, but Remote
+# Control only works with the claude.ai subscription login; with an API key in
+# the environment claude may authenticate with the key and RC refuses to start.
+# Consequence: sessions spawned from the phone do NOT see ANTHROPIC_API_KEY.
+#
+# same-dir (not worktree): in the vault obsidian-git auto-commits whatever is in
+# the work tree, and stray worktrees/branches would confuse it.
+# --capacity 4: every session starts its own MCP roster (see systemd/CLAUDE.md →
+# "Memory Pressure Guards"); 32 concurrent sessions is not a laptop number.
+ExecStart=/bin/zsh -lc 'unset ANTHROPIC_API_KEY; exec %h/.local/share/npm-global/bin/claude remote-control --name "${PWD:t}" --spawn same-dir --capacity 4'
+
+Restart=on-failure
+RestartSec=30
+# Ctrl+C equivalent: lets claude close its sessions cleanly.
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=graphical-session.target
