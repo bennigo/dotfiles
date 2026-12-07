@@ -41,6 +41,7 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `kanshi.service` | Simple | `enable --now` | Per-location output profiles (laptop/work/other) — see `sway/.config/sway/CLAUDE.md` → "Multi-Monitor Profiles" |
 | `workspace-placer.service` | Simple | `enable --now` | Moves newly created sway workspaces to the active profile's screen (IPC listener; map from `workspace-layout.sh`) |
 | `kanshi-hotplug.service` | Simple | `enable --now` | Reloads kanshi when the set of connected screens changes (sway `output` events, 3 s debounce, fingerprint excludes positions → no loop) |
+| `ac-unplug-watch.service` | Simple | `enable --now` | Clears the Waybar keep-awake flag on AC unplug (`udevadm monitor`, no root). See `sway/.config/sway/CLAUDE.md` → "Lid Switch" |
 | `claude-rc@.service` | Template (instance = escaped path) | `enable --now "claude-rc@$(systemd-escape --path DIR).service"` | Claude Code Remote Control server in DIR — start new laptop sessions from the phone/claude.ai/code. See `claude-code/CLAUDE.md` → "Remote Control" |
 
 ## herdr persistence (why rebooting is cheap)

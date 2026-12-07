@@ -1,0 +1,15 @@
+[Unit]
+Description=Clear the Waybar keep-awake flag when AC power is unplugged
+# Session service: needs WAYLAND_DISPLAY/DBus for pkill waybar + notify-send.
+# See sway/.config/sway/CLAUDE.md → "Lid Switch" and local_bin ac-unplug-watch.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ac-unplug-watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

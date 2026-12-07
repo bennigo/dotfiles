@@ -50,6 +50,18 @@ This architecture separates **event detection** (Sway bindswitch) from **policy 
 - Close lid → Lock screen + Full system suspend
 - Use case: Maximum power savings when mobile
 
+**On Battery with keep-awake (👁) re-enabled by hand**:
+- Close lid → lock + screen off; transient user timer `lid-delayed-suspend.timer`
+  suspends after 30 min if the lid is still closed and still on battery. Opening the
+  lid cancels it. Log: `$XDG_RUNTIME_DIR/sway-lid-handler.log`.
+- keep-awake is **cleared automatically on AC unplug** by `ac-unplug-watch.service`
+  (`local_bin/.local/bin/ac-unplug-watch`, unprivileged `udevadm monitor`), so this only
+  applies when you switch it back on while on battery.
+
+**`bindswitch --locked` is mandatory.** Without it sway ignores the lid while swaylock is
+up. 2026-12-07: idle lock at 12:12, lid closed on battery at 13:05, handler never ran,
+laptop stayed awake ~3 h in a backpack.
+
 **Open lid** (both modes):
 - Power on display + Restore brightness
 
