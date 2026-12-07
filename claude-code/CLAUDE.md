@@ -181,6 +181,25 @@ The persistent `claude-rc` tab is created on demand, not at startup:
 claude remote-control --name 'my-session'
 ```
 
+### Always-on server: `claude-rc@.service` (2026-12-07)
+`systemd/.config/systemd/user/claude-rc@.service` runs `claude remote-control` per directory
+so the phone app / claude.ai/code can **start new sessions on this laptop** at any time
+(laptop must be awake). Instance name = `systemd-escape --path DIR`:
+
+```bash
+systemctl --user enable --now "claude-rc@$(systemd-escape --path ~/.dotfiles).service"
+journalctl --user -u 'claude-rc@*' -o cat -n 20     # "✔ Connected · <dir> · <branch>"
+```
+
+- `--spawn same-dir --capacity 4` — no worktrees (obsidian-git would commit into them),
+  and each session costs a full MCP roster.
+- The unit runs `unset ANTHROPIC_API_KEY` before exec: RC needs the claude.ai subscription
+  login, not an API key. Phone-spawned sessions therefore lack that env var.
+- A new directory must be trusted once interactively (`claude` there) — no TTY to ask on.
+- Remote Control needs the subscription login, so `cck`/`ccd` (Kimi/DeepSeek via
+  `ANTHROPIC_BASE_URL`) sessions cannot use it.
+- `remoteControlAtStartup: true` (via `/config`) also makes every interactive session reachable.
+
 ## Deployment
 
 ```bash
