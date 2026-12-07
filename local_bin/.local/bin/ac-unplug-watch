@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+## Power // Clear keep-awake when AC is unplugged // 🔌 ##
+#
+# Long-running watcher (ac-unplug-watch.service). On every AC online→offline
+# transition it removes the Waybar keep-awake flag and refreshes the bars, so
+# "power-saving disabled" never silently follows the laptop into a backpack.
+# Re-enabling keep-awake by hand on battery still works; the lid then suspends
+# after 30 min closed instead of at once (sway/.config/sway/scripts/lid-handler.sh).
+#
+# Unprivileged: `udevadm monitor` reads udev netlink events without root, so the
+# root-owned /usr/local/bin/lid-ac-suspend-check (deployed by hand) is untouched.
+#
+#   ac-unplug-watch           run the watcher (foreground)
+#   ac-unplug-watch --once    apply the rule once to the current state, then exit
+set -uo pipefail
+
+FLAG="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/keep-awake"
+AC_ONLINE=/sys/class/power_supply/AC/online
+
+ac_state() { cat "$AC_ONLINE" 2>/dev/null || echo 1; }
+
+clear_flag() {
+    if [[ -e $FLAG ]]; then
+        rm -f "$FLAG"
+        pkill -RTMIN+19 -x waybar || true
+        logger -t ac-unplug-watch "AC unplugged - keep-awake cleared"
+        notify-send -t 5000 -u low "🔌 On battery" "keep-awake turned off" 2>/dev/null || true
+    fi
+}
+
+if [[ "${1:-}" == --once ]]; then
+    [[ $(ac_state) == 0 ]] && clear_flag
+    exit 0
+fi
+
+prev=$(ac_state)
+# Battery events arrive often; only the AC transition matters.
+udevadm monitor --udev --subsystem-match=power_supply 2>/dev/null |
+    while read -r _; do
+        cur=$(ac_state)
+        if [[ $prev == 1 && $cur == 0 ]]; then
+            clear_flag
+        fi
+        prev=$cur
+    done
