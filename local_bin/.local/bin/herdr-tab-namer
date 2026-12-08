@@ -79,6 +79,12 @@ def base_of(label: str) -> str:
     return "" if stripped.isdigit() else stripped.strip()
 
 
+def _same(a: str, b: str) -> bool:
+    """Directory vs workspace label, loosely: ".dotfiles" == "dotfiles", gps-plot == gps_plot."""
+    norm = lambda x: x.lstrip(".").lower().replace("-", "_")
+    return norm(a) == norm(b)
+
+
 def fg_name(pane: dict, ws_label: str) -> str:
     if pane.get("agent"):
         return pane["agent"]
@@ -92,7 +98,7 @@ def fg_name(pane: dict, ws_label: str) -> str:
 
     if not name or name.lstrip("-") in SHELLS:
         d = os.path.basename(cwd.rstrip("/"))
-        return "zsh" if not d or d == ws_label or cwd == os.path.expanduser("~") else d
+        return "zsh" if not d or _same(d, ws_label) or cwd == os.path.expanduser("~") else d
     args = [a for a in argv[1:] if not a.startswith("-")]
     if name == "ssh" and args:
         return f"ssh {args[-1].split('@')[-1]}"
