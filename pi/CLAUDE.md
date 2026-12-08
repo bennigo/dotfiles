@@ -176,6 +176,14 @@ Enter                           # Send steering message (interrupts tools)
 Alt+Enter                       # Send follow-up (waits for agent)
 ```
 
+## Terminal title → herdr tab name
+
+`extensions/tab-title.ts` (auto-discovered, no `settings.json` entry) sets the terminal title to
+`π - <topic>`: the session name (`/name`) if set, else the session's first prompt (first line,
+48 chars). `herdr-tab-namer` (local_bin) turns that into tab labels like `3. pi·<topic>`, the
+same way Claude Code's own topic title gives `claude·<topic>`. Running pi sessions pick it up
+after `/reload`. Use `/name` when the first prompt is a poor description of the work.
+
 ## Built-in Tools
 
 `read`, `bash`, `edit`, `write` (on by default); `grep`, `find`, `ls` (read-only, off by default).

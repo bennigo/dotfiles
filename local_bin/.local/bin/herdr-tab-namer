@@ -98,6 +98,13 @@ def fg_name(pane: dict, ws_label: str) -> str:
         # Claude Code sets the terminal title to the conversation's topic; that
         # tells two claude tabs apart at a glance. pi's title is just its dir.
         title = re.sub(r"^\W+", "", pane.get("terminal_title_stripped") or "").strip()
+        # pi titles "π - <topic>" (pi extension tab-title.ts); its default
+        # "π - <cwd>" carries no topic.
+        if title.startswith("π - ") or pane["agent"] == "pi":
+            title = re.sub(r"^π\s*-\s*", "", title)
+            cwd_base = os.path.basename((pane.get("foreground_cwd") or pane.get("cwd") or "").rstrip("/"))
+            if _same(title, cwd_base):
+                title = ""
         if title and not DULL_TITLE.match(title):
             return f"{pane['agent']}{TITLE_SEP}{title}"
         return pane["agent"]
