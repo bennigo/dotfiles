@@ -31,7 +31,7 @@
 | Script | Purpose |
 |--------|---------|
 | `voice-input` | Speech-to-text via faster-whisper with Wayland clipboard (auto/en/is) |
-| `read-aloud` | TTS with piper (Python, runs in the piper-tts uv venv via sh/python polyglot). Detects language per paragraph (lingua): Icelandic → `ugla`/`bui`, English → `lessac`; other languages translated first (Claude Haiku `claude-haiku-5-5`, ollama fallback; `--local` = ollama only) into `--to en` (default) or `--to is`, one batch ahead of the voice. Input: file (.md/.pdf/.docx/.odt/.html), stdin or primary selection. Second call stops (toggle, session/process group). `--print` dry run, `--fg`, `--rate`, `--voice`, `--en-voice`, `--lang`, `--no-translate`. Sway: `$mod+Alt+r` / `$mod+Alt+Shift+r` (→ is) |
+| `read-aloud` | TTS with piper (Python, runs in the piper-tts uv venv via sh/python polyglot). Detects language per paragraph (lingua): Icelandic → `ugla`/`bui`, English → `lessac`; other languages translated first (Claude Haiku `claude-haiku-5-5`, ollama fallback; `--local` = ollama only) into `--to en` (default) or `--to is`, one batch ahead of the voice. Input: file (.md/.pdf/.docx/.odt/.html), stdin or primary selection. Second call stops (toggle, session/process group). `--print` dry run, `--fg`, `--rate`, `--voice`, `--en-voice`, `--lang`, `--no-translate`. `--pause` toggles SIGSTOP/SIGCONT on the group. Stdin is read only when it is a pipe/file (sway gives /dev/null). Sway: `$mod+Alt+r` read/stop, `$mod+Alt+Shift+r` (→ is), `$mod+Alt+p` pause |
 
 ### Writing
 | Script | Purpose |

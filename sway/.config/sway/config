@@ -311,6 +311,8 @@ bindsym Ctrl+Alt+z exec ~/.local/bin/voice-input --toggle --type
 bindsym $mod+Alt+r exec ~/.local/bin/read-aloud
 ## Voice // Lesa merktan texta, annað þýtt á íslensku — aftur = stöðva // 🔊🇮🇸 ##
 bindsym $mod+Alt+Shift+r exec ~/.local/bin/read-aloud --to is
+## Voice // Pása / halda áfram upplestri // ⏯️ ##
+bindsym $mod+Alt+p exec ~/.local/bin/read-aloud --pause
 # floating terminal
 ## Apps // Open floating terminal // 🪟🖥️ ##
 bindsym $mod+t exec $term --class "terminal_floating"
