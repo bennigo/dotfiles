@@ -83,6 +83,7 @@ architecture guidelines. Subdirectories with their own CLAUDE.md are marked with
 ├── crush/          # Multi-provider AI coding TUI (Charmbracelet) — see crush/CLAUDE.md 📄
 ├── pi/             # Pi Coding Agent — minimal "primitives" alternative — see pi/CLAUDE.md 📄
 ├── ollama/         # Local LLM config (DeepSeek Coder V2, Llama 3.1) — see ollama/README.md
+├── speech-dispatcher/ # speechd → piper (sd_generic + local_bin/piper-speak): Firefox Narrate/spd-say use ugla/bui/lessac; stow speech-dispatcher
 ├── pandoc/         # Pandoc defaults (md-pdf/md-docx, lang=is) + Obsidian Lua filter → ~/.local/share/pandoc (used by print-md)
 ├── mermaid/        # ~/.config/mermaid-puppeteer.json (mmdc → system Chrome); used by pandoc filter, snacks.image, <leader>mp
 ├── swappy/         # Screenshot annotation tool

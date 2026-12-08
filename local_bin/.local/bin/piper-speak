@@ -1,0 +1,17 @@
+#!/bin/bash
+## Voice // speech-dispatcher → piper bridge (Firefox Narrate, spd-say, Orca) // 🔊 ##
+# Called by sd_generic (speech-dispatcher/modules/piper-generic.conf):
+#   printf %s "$DATA" | piper-speak <voice> <rate>
+#   voice  piper model name in ~/.local/share/piper, e.g. is_IS-ugla-medium
+#   rate   speechd rate + 100 (0..200, 100 = normal) — mapped to 2^((rate-100)/100)
+# Text on stdin, audio straight to PipeWire. exec keeps one process group so
+# speech-dispatcher's stop (kill) silences piper and the player together.
+set -euo pipefail
+DIR="${XDG_DATA_HOME:-$HOME/.local/share}/piper"
+MODEL="$DIR/${1:-is_IS-ugla-medium}.onnx"
+[[ -f "$MODEL" ]] || MODEL="$DIR/is_IS-ugla-medium.onnx"
+SR=$(jq -r '.audio.sample_rate // 22050' "$MODEL.json" 2>/dev/null || echo 22050)
+LS=$(awk -v r="${2:-100}" 'BEGIN { printf "%.3f", 1 / (2 ^ ((r - 100) / 100)) }')
+PIPER="${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools/piper-tts/bin/piper"
+"$PIPER" -m "$MODEL" --length-scale "$LS" --output-raw 2>/dev/null |
+    pw-play --raw --rate "$SR" --channels 1 --format s16 -
