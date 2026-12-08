@@ -11,7 +11,8 @@ closed or moved (the old herdr-renumber-tabs used it, so its labels lied).
 NAME is either
   * the name you gave the tab (rename_tab, prefix+shift+t) — kept as-is, or
   * an automatic name, when the tab is unnamed or carries a generic name:
-      agent pane         -> claude / pi / codex …
+      agent pane         -> claude·<conversation title> (Claude Code sets the
+                            terminal title to the topic) / pi / codex …
       other foreground   -> nvim, htop, "ssh host", "py script.py" …
       idle shell         -> zsh, or the cwd basename when it is not the repo root
     Several panes in one tab join with "+" (e.g. "nvim+claude").
@@ -40,12 +41,19 @@ SOCK = os.environ.get("HERDR_SOCKET_PATH") or os.path.expanduser("~/.config/herd
 STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "herdr-tab-names.json")
 POLL = 15.0  # seconds between fallback full refreshes
 DEBOUNCE = 0.3
-MAXLEN = 24
+MAXLEN = 34
+TITLE_SEP = "·"  # "claude·Neovim uppsetning og…" — agent, then its session title
 
 SHELLS = {"zsh", "bash", "sh", "dash", "fish", "csh", "tcsh", "ksh"}
 # Names that are just "what runs here" — safe to replace with the auto name.
 GENERIC = SHELLS | {"", "terminal", "shell", "claude", "pi", "nvim", "vim", "codex", "kimi"}
 PREFIX = re.compile(r"^\s*\d+\s*[.):·]?\s*")
+# An auto name we wrote ("claude·<title>") must stay auto even after a reboot
+# wipes the state file in $XDG_RUNTIME_DIR.
+AUTO_AGENT = re.compile(r"^(claude|pi|codex|kimi)" + TITLE_SEP)
+# Terminal titles that say nothing beyond the agent/dir: pi's "π - <dir>",
+# Claude Code's default, and a leading spinner glyph (✳ ◑ ⠂ …).
+DULL_TITLE = re.compile(r"^(π - .*|claude code|claude|pi)$", re.I)
 EVENTS = [
     "tab.created", "tab.closed", "tab.moved", "tab.renamed",
     "pane.created", "pane.closed", "pane.exited", "pane.agent_detected",
@@ -87,6 +95,11 @@ def _same(a: str, b: str) -> bool:
 
 def fg_name(pane: dict, ws_label: str) -> str:
     if pane.get("agent"):
+        # Claude Code sets the terminal title to the conversation's topic; that
+        # tells two claude tabs apart at a glance. pi's title is just its dir.
+        title = re.sub(r"^\W+", "", pane.get("terminal_title_stripped") or "").strip()
+        if title and not DULL_TITLE.match(title):
+            return f"{pane['agent']}{TITLE_SEP}{title}"
         return pane["agent"]
     info = call("pane.process_info", {"pane_id": pane["pane_id"]}).get("process_info", {})
     procs = info.get("foreground_processes") or []
@@ -117,7 +130,8 @@ def auto_name(tab_id: str, panes: list[dict], ws_label: str) -> str:
     # A shell next to a real program adds nothing: "nvim+zsh" -> "nvim".
     if len(names) > 1:
         names = [n for n in names if n != "zsh"] or ["zsh"]
-    return "+".join(names)[:MAXLEN] or "zsh"
+    name = "+".join(names) or "zsh"
+    return name if len(name) <= MAXLEN else name[: MAXLEN - 1].rstrip() + "…"
 
 
 def load_state() -> dict:
@@ -144,7 +158,8 @@ def relabel(dry: bool = False) -> int:
         pos[ws] = pos.get(ws, 0) + 1
         label = t.get("label", "")
         base = base_of(label)
-        manual = base.lower() not in GENERIC and base != state.get(t["tab_id"])
+        manual = (base.lower() not in GENERIC and base != state.get(t["tab_id"])
+                  and not AUTO_AGENT.match(base))
         if not manual:
             base = auto_name(t["tab_id"], panes, ws_labels.get(ws, ""))
             new_state[t["tab_id"]] = base
