@@ -1,0 +1,16 @@
+[Unit]
+Description=herdr tab labels: "<position>. <auto or manual name>"
+# Listens on the herdr socket for tab/pane events and relabels tabs so the
+# number matches prefix+1..9 (position, not herdr's stable tab.number).
+# See local_bin/.local/bin/herdr-tab-namer.
+After=herdr.service
+PartOf=herdr.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/herdr-tab-namer
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=herdr.service

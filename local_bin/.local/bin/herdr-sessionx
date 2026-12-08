@@ -220,6 +220,17 @@ output=$( build_source | "$FZF_BIN" --ansi \
        --bind 'alt-bs:execute-silent(~/.local/bin/herdr-sessionx-delete {1} {2})+reload(~/.local/bin/herdr-sessionx --source)' \
        --prompt='workspace> ' || true )
 
+# New workspace + standard tabs (1 claude · 2 pi · 3 zsh, agents pre-typed but
+# not started). HERDR_WS_TEMPLATE=0 gives a bare one. See herdr-ws-template.
+create_ws() {
+    local ws
+    ws=$(herdr workspace create --cwd "$1" --label "$(smart_label "$1")" --focus |
+        python3 -c "import json,sys; print(json.load(sys.stdin)['result']['workspace']['workspace_id'])")
+    if [ -n "$ws" ] && [ "${HERDR_WS_TEMPLATE:-1}" != 0 ]; then
+        ~/.local/bin/herdr-ws-template "$ws" "$1" || true
+    fi
+}
+
 query=$(printf '%s\n' "$output" | head -1)
 pick=$(printf '%s\n' "$output" | sed -n '2p')
 
@@ -228,7 +239,7 @@ if [ -n "$pick" ]; then
     target=$(printf '%s' "$pick" | cut -f2)
     case "$type" in
         ws)  herdr workspace focus "$target" ;;
-        zo)  herdr workspace create --cwd "$target" --label "$(smart_label "$target")" --focus ;;
+        zo)  create_ws "$target" ;;
     esac
 elif [ -n "$query" ]; then
     # Typed a path not in the list → expand ~ and open as new workspace
@@ -236,7 +247,7 @@ elif [ -n "$query" ]; then
         '~'*) query="$HOME${query#~}" ;;
     esac
     if [ -d "$query" ]; then
-        herdr workspace create --cwd "$query" --label "$(smart_label "$query")" --focus
+        create_ws "$query"
     else
         echo "not a directory: $query" >&2; sleep 1.5
         exit 1

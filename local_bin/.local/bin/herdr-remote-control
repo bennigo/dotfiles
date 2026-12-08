@@ -60,9 +60,11 @@ if [ -z "$WS" ] && [ "$PRINT_ONLY" = 0 ]; then
     exit 1
 fi
 
+# herdr-tab-namer prefixes labels with the position ("3. claude-rc"), so match
+# the label without that prefix.
 existing="$("$HERDR_BIN" tab list 2>/dev/null \
     | jq -r --arg l "$LABEL" --arg ws "$WS" \
-        '.result.tabs[]? | select(.label == $l and .workspace_id == $ws) | .tab_id' 2>/dev/null \
+        '.result.tabs[]? | select((.label | sub("^[0-9]+[.)]? *"; "")) == $l and .workspace_id == $ws) | .tab_id' 2>/dev/null \
     | head -1)"
 
 if [ "$PRINT_ONLY" = 1 ]; then

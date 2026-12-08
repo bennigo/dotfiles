@@ -81,6 +81,10 @@
 | Script | Purpose |
 |--------|---------|
 | `claude-notify` | Forward Claude Code notification hooks to Mako via notify-send |
+| `herdr-tab-namer` | `herdr-tab-namer.service` (socket `events.subscribe`): keeps every tab label `"<position>. <name>"`. Position = what `prefix+1..9` reaches — **not** herdr's `tab.number`, a stable id never reused after close/move. Name = yours if you renamed the tab, else automatic (agent → `claude`/`pi`; else foreground program; idle shell → cwd basename or `zsh`). Rename a tab to nothing/a number to give it back to auto-naming. `--once` (`prefix+alt+n`), `--dry-run`. Replaced `herdr-renumber-tabs` (2026-12-08), which used `tab.number` and so mislabelled tabs. `herdr-remote-control` / `herdr-harpoon` match labels without the prefix |
+| `herdr-tab-move` | `prefix+<` / `prefix+>`: move the focused tab one place (wraps), via socket `tab.move` — herdr 0.8.0 lacks the native `move_tab_*` actions |
+| `herdr-ws-sort` | `prefix+alt+s`: move the 9 most-recently-used workspaces (`~/.cache/herdr/ws-history`) into slots 1–9 for `prefix+shift+1..9`, keeping their relative order. On demand only. `--dry-run`, `-n N` |
+| `herdr-ws-template` | Called by `herdr-sessionx` for every new workspace: tabs `claude` / `pi` (typed at the prompt, not started) / `zsh`. `HERDR_WS_TEMPLATE=0` skips it |
 | `herdr-pair-toggle` | herdr's direct `alt+c` / `alt+p` (`herdr-pair-toggle claude alt+c`, `… pi alt+p`): jump between Neovim and its Claude Code / Pi pane (pairs in `$XDG_RUNTIME_DIR/herdr-pair/<name>/`, written by `user/herdr_pane.lua`), else forward the key to the focused pane. `focus ID` focuses any pane via the socket's `pane.focus` (the CLI has no focus-by-id). Needs `socat`, `jq` |
 
 ### Audio / Notifications

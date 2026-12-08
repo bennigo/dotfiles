@@ -1,0 +1,42 @@
+#!/bin/bash
+## Herdr // standard tab set for a new workspace: claude · pi · zsh // 🧩 ##
+#
+# Called by herdr-sessionx right after it creates a workspace:
+#
+#   1. claude   shell with `claude` typed at the prompt, NOT run
+#   2. pi       shell with `pi` typed at the prompt, NOT run
+#   3. zsh      plain shell
+#
+# The agents are only pre-typed: Enter starts one. Starting both in every
+# workspace would launch two full MCP rosters you may not want (the same reason
+# herdr's resume_agents_on_restore is off). herdr-tab-namer labels the tabs
+# (zsh until you press Enter, then claude / pi).
+#
+#   herdr-ws-template <workspace_id> [cwd]
+#   HERDR_WS_TEMPLATE=0 herdr-sessionx     skip the template (bare workspace)
+set -euo pipefail
+
+WS="${1:?usage: herdr-ws-template <workspace_id> [cwd]}"
+CWD="${2:-$PWD}"
+
+first_pane() {  # first pane of a tab
+    herdr pane list --workspace "$WS" 2>/dev/null |
+        python3 -c "import json,sys
+t=sys.argv[1]
+print(next((p['pane_id'] for p in json.load(sys.stdin)['result']['panes'] if p['tab_id']==t),''))" "$1"
+}
+new_tab() {
+    herdr tab create --workspace "$WS" --cwd "$CWD" 2>/dev/null |
+        python3 -c "import json,sys; print(json.load(sys.stdin)['result']['tab']['tab_id'])"
+}
+
+TAB1=$(herdr tab list --workspace "$WS" 2>/dev/null |
+    python3 -c "import json,sys; print(json.load(sys.stdin)['result']['tabs'][0]['tab_id'])")
+TAB2=$(new_tab)
+new_tab >/dev/null
+
+# Typeahead is buffered by the tty, so text sent before zsh draws its prompt
+# still lands on the command line once it does.
+herdr pane send-text "$(first_pane "$TAB1")" "claude" >/dev/null
+herdr pane send-text "$(first_pane "$TAB2")" "pi" >/dev/null
+herdr tab focus "$TAB1" >/dev/null
