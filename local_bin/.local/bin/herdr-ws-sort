@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+## Herdr // put the 9 most-recently-used workspaces in slots 1-9 // 🔀 ##
+"""
+herdr-ws-sort — reorder herdr workspaces so prefix+shift+1..9 reaches the ones
+you actually use.
+
+switch_workspace (prefix+shift+N) is POSITIONAL, and herdr keeps workspaces in
+creation order, so long-lived favourites drifted out of reach (bgovault was
+#22, KI #23). This takes the 9 most recently used workspaces from the
+herdr-ws-track history (~/.cache/herdr/ws-history, MRU first) and moves them
+to the front, KEEPING THEIR CURRENT RELATIVE ORDER — so a run changes as
+little as possible and muscle memory survives repeated runs. Everything else
+follows in its existing order.
+
+Run on demand (prefix+alt+s), not automatically: an automatic MRU sort would
+reshuffle the numbers under your fingers all day.
+
+  herdr-ws-sort             reorder
+  herdr-ws-sort --dry-run   print the new order, change nothing
+  herdr-ws-sort -n 6        only pull 6 workspaces forward
+"""
+import json
+import os
+import socket
+import sys
+
+SOCK = os.environ.get("HERDR_SOCKET_PATH") or os.path.expanduser("~/.config/herdr/herdr.sock")
+HIST = os.path.expanduser("~/.cache/herdr/ws-history")
+
+
+def call(method, params=None):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(3)
+        s.connect(SOCK)
+        s.sendall((json.dumps({"id": "ws-sort", "method": method, "params": params or {}}) + "\n").encode())
+        buf = b""
+        while b"\n" not in buf:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    return json.loads(buf.split(b"\n", 1)[0]).get("result", {})
+
+
+def main():
+    args = sys.argv[1:]
+    if "-h" in args or "--help" in args:
+        print(__doc__)
+        return
+    dry = "--dry-run" in args
+    n = int(args[args.index("-n") + 1]) if "-n" in args else 9
+
+    ws = call("workspace.list").get("workspaces", [])
+    current = [w["workspace_id"] for w in ws]
+    label = {w["workspace_id"]: w.get("label", "") for w in ws}
+    try:
+        mru = [line.strip() for line in open(HIST) if line.strip()]
+    except OSError:
+        sys.exit("no workspace history yet (herdr-ws-track has not run)")
+
+    hot = set([w for w in mru if w in label][:n])
+    desired = [w for w in current if w in hot] + [w for w in current if w not in hot]
+
+    if dry or desired == current:
+        for i, w in enumerate(desired, 1):
+            mark = "*" if w in hot else " "
+            print(f"{i:2}{mark} {label[w]}")
+        if desired == current:
+            print("already in order")
+        return
+
+    # insert_index counts positions in the list BEFORE removal; placing
+    # desired[0..i-1] first guarantees desired[i] sits at index >= i, so
+    # inserting at i is exact.
+    for i, w in enumerate(desired):
+        call("workspace.move", {"workspace_id": w, "insert_index": i})
+    print("  ".join(f"{i}:{label[w]}" for i, w in enumerate(desired[:n], 1)))
+
+
+if __name__ == "__main__":
+    main()

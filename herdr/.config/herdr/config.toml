@@ -39,6 +39,7 @@ next_workspace = "prefix+shift+j"
 # reordered, unlike a "tab 3 = claude, tab 4 = pi" convention.
 focus_agent = "prefix+alt+1..9"
 
+
 # ctrl+a L — alternate WORKSPACE toggle (tmux switch-client -l reflex).
 # Herdr has no native "last workspace" action (last_pane flips panes/tabs),
 # so this uses a custom tracker daemon + toggle script. See herdr-ws-toggle.
@@ -77,11 +78,39 @@ surface_dim = "#242633"
 text = "#89b4fa"
 
 [[keys.command]]
-# ctrl+a Alt+n — prepend "N. " to tab labels so they match the number keys
+# ctrl+a Alt+n — relabel all tabs now ("<position>. <name>").
+# herdr-tab-namer.service already does this on every tab event; the key is a
+# manual nudge. Position = what prefix+1..9 reaches (NOT herdr's tab.number).
 key = "prefix+alt+n"
-type = "pane"
-command = "~/.local/bin/herdr-renumber-tabs"
-description = "renumber tabs in focused workspace"
+type = "shell"
+command = "~/.local/bin/herdr-tab-namer --once"
+description = "relabel tabs (position + auto name)"
+
+[[keys.command]]
+# ctrl+a < / > — move the focused tab one place left / right (wraps).
+# herdr 0.8.0 lacks the native move_tab_previous/next actions (config check
+# rejects them), so this goes through the socket's tab.move. herdr-tab-namer
+# rewrites the "N. " prefixes right after, so each number stays the key that
+# reaches the tab. Quicker than the prefix+shift+o popup for a one-step nudge.
+key = "prefix+<"
+type = "shell"
+command = "~/.local/bin/herdr-tab-move prev"
+description = "move tab left"
+
+[[keys.command]]
+key = "prefix+>"
+type = "shell"
+command = "~/.local/bin/herdr-tab-move next"
+description = "move tab right"
+
+[[keys.command]]
+# ctrl+a alt+s — pull the 9 most-recently-used workspaces into slots 1..9 so
+# prefix+shift+1..9 reaches them (keeps their relative order). On demand only:
+# an automatic MRU sort would move the numbers under your fingers.
+key = "prefix+alt+s"
+type = "shell"
+command = "~/.local/bin/herdr-ws-sort"
+description = "sort workspaces: recent 9 into slots 1-9"
 
 [[keys.command]]
 # ctrl+a L — toggle to last workspace (tmux switch-client -l style)

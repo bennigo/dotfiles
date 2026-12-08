@@ -93,9 +93,15 @@ fi
 
 # ── The brain: defined ONCE, called by bash with different verbs ──────────────
 read -r -d '' PYPROG <<'PYEOF'
-import json, os, sys, tempfile
+import json, os, re, sys, tempfile
 
 action, slot, pin_path, hist_path, world_json = sys.argv[1:6]
+
+
+def _bare(label):
+    """Tab label without herdr-tab-namer's position prefix ("3. foo" -> "foo"),
+    so a pin still resolves by name after the tab moves to another position."""
+    return re.sub(r"^\s*\d+\s*[.):]?\s*", "", label or "")
 SLOTS = ["h", "j", "k", "l"]
 
 world = json.loads(world_json)
@@ -144,7 +150,7 @@ def resolve(entry):
         if w["label"] != ws_label:
             continue
         for t in w["tabs"]:
-            if t["label"] == tab_label:
+            if _bare(t["label"]) == _bare(tab_label):
                 return t["id"], entry_for_tab(w, t)
         fallback = w.get("active_tab_id")
         if fallback in tab_by_id:
@@ -192,7 +198,7 @@ def parse_buffer(text):
             if w["label"] != ws_label:
                 continue
             for t in w["tabs"]:
-                if t["label"] == tab_label:
+                if _bare(t["label"]) == _bare(tab_label):
                     new[s] = entry_for_tab(w, t)
                     break
             break

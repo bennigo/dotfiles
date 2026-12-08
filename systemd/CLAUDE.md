@@ -24,6 +24,7 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `password-store-sync.service` | Triggered | via `.timer` | Runs the actual sync (git pull/push) |
 | `tmux.service` | Forking | — | **RETIRED on laptops 2026-09-23.** The unit file stays in the repo for the `agent_server` profile (headless agent hosting) but is no longer deployed or enabled here — its `Type=forking` start had been timing out for ~3 weeks, producing the 0-byte resurrect saves described below |
 | `herdr.service` | Simple | `enable` only | Starts the herdr server with the graphical session — restores all saved workspaces/tabs/panes **as plain shells** (`[session] resume_agents_on_restore=false`); agents are reopened on demand — each restored pane prints its own command on startup (`herdr-pane-resume-hint`), or list every one with `herdr-resume-hints`. See "herdr persistence" below |
+| `herdr-tab-namer.service` | Long-running | `enable --now` | `WantedBy`/`PartOf=herdr.service`: relabels tabs `"<position>. <name>"` on herdr socket events (see `local_bin/CLAUDE.md`) |
 | `calendar-notify.timer` | Timer | `enable --now` | Checks Google Calendar events every 10 min, sends Mako notifications |
 | `calendar-notify.service` | Triggered | via `.timer` | Runs calendar-notify script for both Google accounts |
 | `spotify-notify.service` | Long-running | `enable --now` | Track change notifications via playerctl + notify-send |

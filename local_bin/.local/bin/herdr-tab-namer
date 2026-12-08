@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+## Herdr // auto-name tabs + keep "N. " = the key that reaches them // 🏷 ##
+"""
+herdr-tab-namer — keep every herdr tab label as "<position>. <name>".
+
+POSITION is the tab's 1-based place in its workspace's display order, which is
+what `switch_tab = prefix+1..9` addresses. It is NOT `tab.number`: that is a
+stable id herdr never reuses, so it drifts from position as soon as a tab is
+closed or moved (the old herdr-renumber-tabs used it, so its labels lied).
+
+NAME is either
+  * the name you gave the tab (rename_tab, prefix+shift+t) — kept as-is, or
+  * an automatic name, when the tab is unnamed or carries a generic name:
+      agent pane         -> claude / pi / codex …
+      other foreground   -> nvim, htop, "ssh host", "py script.py" …
+      idle shell         -> zsh, or the cwd basename when it is not the repo root
+    Several panes in one tab join with "+" (e.g. "nvim+claude").
+To hand a tab back to auto-naming, rename it to nothing or to a bare number.
+
+Runs as herdr-tab-namer.service: subscribes to herdr's structural events
+(tab created/closed/moved/renamed, pane closed/exited/agent detected) over the
+socket and re-labels within ~0.3 s; a 15 s poll catches foreground changes
+(starting nvim in a shell tab) that emit no structural event.
+
+  herdr-tab-namer            run the daemon
+  herdr-tab-namer --once     relabel everything once and exit (prefix+alt+n)
+  herdr-tab-namer --dry-run  print what would change, change nothing
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import select
+import socket
+import sys
+import time
+
+SOCK = os.environ.get("HERDR_SOCKET_PATH") or os.path.expanduser("~/.config/herdr/herdr.sock")
+STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "herdr-tab-names.json")
+POLL = 15.0  # seconds between fallback full refreshes
+DEBOUNCE = 0.3
+MAXLEN = 24
+
+SHELLS = {"zsh", "bash", "sh", "dash", "fish", "csh", "tcsh", "ksh"}
+# Names that are just "what runs here" — safe to replace with the auto name.
+GENERIC = SHELLS | {"", "terminal", "shell", "claude", "pi", "nvim", "vim", "codex", "kimi"}
+PREFIX = re.compile(r"^\s*\d+\s*[.):·]?\s*")
+EVENTS = [
+    "tab.created", "tab.closed", "tab.moved", "tab.renamed",
+    "pane.created", "pane.closed", "pane.exited", "pane.agent_detected",
+    "workspace.created", "workspace.closed",
+]
+
+
+# ── socket API ────────────────────────────────────────────────────────────────
+def call(method: str, params: dict | None = None) -> dict:
+    """One request per connection; returns `result` or {} on any failure."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(3)
+            s.connect(SOCK)
+            s.sendall((json.dumps({"id": "namer", "method": method, "params": params or {}}) + "\n").encode())
+            buf = b""
+            while b"\n" not in buf:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+        return json.loads(buf.split(b"\n", 1)[0] or b"{}").get("result", {})
+    except (OSError, ValueError):
+        return {}
+
+
+# ── naming ────────────────────────────────────────────────────────────────────
+def base_of(label: str) -> str:
+    """Label without any leading position prefix ("3. foo" / "3 foo" -> "foo")."""
+    stripped = PREFIX.sub("", label, count=1)
+    return "" if stripped.isdigit() else stripped.strip()
+
+
+def fg_name(pane: dict, ws_label: str) -> str:
+    if pane.get("agent"):
+        return pane["agent"]
+    info = call("pane.process_info", {"pane_id": pane["pane_id"]}).get("process_info", {})
+    procs = info.get("foreground_processes") or []
+    pgid = info.get("foreground_process_group_id")
+    proc = next((p for p in procs if p.get("pid") == pgid), procs[0] if procs else {})
+    argv = proc.get("argv") or []
+    name = os.path.basename(argv[0]) if argv else (proc.get("name") or "")
+    cwd = proc.get("cwd") or pane.get("foreground_cwd") or pane.get("cwd") or ""
+
+    if not name or name.lstrip("-") in SHELLS:
+        d = os.path.basename(cwd.rstrip("/"))
+        return "zsh" if not d or d == ws_label or cwd == os.path.expanduser("~") else d
+    args = [a for a in argv[1:] if not a.startswith("-")]
+    if name == "ssh" and args:
+        return f"ssh {args[-1].split('@')[-1]}"
+    if re.fullmatch(r"python[0-9.]*|uv|node|bash|zsh", name) and args:
+        return f"{name.replace('python3', 'py')} {os.path.basename(args[0])}"
+    return name
+
+
+def auto_name(tab_id: str, panes: list[dict], ws_label: str) -> str:
+    names: list[str] = []
+    for p in panes:
+        if p["tab_id"] == tab_id:
+            n = fg_name(p, ws_label)
+            if n not in names:
+                names.append(n)
+    # A shell next to a real program adds nothing: "nvim+zsh" -> "nvim".
+    if len(names) > 1:
+        names = [n for n in names if n != "zsh"] or ["zsh"]
+    return "+".join(names)[:MAXLEN] or "zsh"
+
+
+def load_state() -> dict:
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def relabel(dry: bool = False) -> int:
+    tabs = call("tab.list").get("tabs", [])
+    if not tabs:
+        return 0
+    panes = call("pane.list").get("panes", [])
+    ws_labels = {w["workspace_id"]: w.get("label", "") for w in call("workspace.list").get("workspaces", [])}
+    state = load_state()  # tab_id -> base we last wrote automatically
+    new_state: dict[str, str] = {}
+    pos: dict[str, int] = {}
+    changed = 0
+
+    for t in tabs:  # tab.list is in display order per workspace (verified with tab.move)
+        ws = t["workspace_id"]
+        pos[ws] = pos.get(ws, 0) + 1
+        label = t.get("label", "")
+        base = base_of(label)
+        manual = base.lower() not in GENERIC and base != state.get(t["tab_id"])
+        if not manual:
+            base = auto_name(t["tab_id"], panes, ws_labels.get(ws, ""))
+            new_state[t["tab_id"]] = base
+        want = f"{pos[ws]}. {base}"
+        if want != label:
+            changed += 1
+            if dry:
+                print(f"{ws:5} {label!r:34} -> {want!r}{'  (manual)' if manual else ''}")
+            else:
+                call("tab.rename", {"tab_id": t["tab_id"], "label": want})
+    if not dry:
+        tmp = STATE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(new_state, f)
+        os.replace(tmp, STATE)
+    return changed
+
+
+# ── daemon ────────────────────────────────────────────────────────────────────
+def subscribe() -> socket.socket:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(SOCK)
+    req = {"id": "namer-sub", "method": "events.subscribe",
+           "params": {"subscriptions": [{"type": e} for e in EVENTS]}}
+    s.sendall((json.dumps(req) + "\n").encode())
+    return s
+
+
+def daemon() -> None:
+    backoff = 1.0
+    while True:
+        try:
+            s = subscribe()
+        except OSError:
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 30)
+            continue
+        backoff = 1.0
+        relabel()
+        last_full = time.monotonic()
+        dirty_at: float | None = None
+        buf = b""
+        try:
+            while True:
+                timeout = POLL - (time.monotonic() - last_full)
+                if dirty_at is not None:
+                    timeout = min(timeout, dirty_at + DEBOUNCE - time.monotonic())
+                r, _, _ = select.select([s], [], [], max(timeout, 0))
+                if r:
+                    chunk = s.recv(65536)
+                    if not chunk:
+                        raise OSError("herdr socket closed")
+                    buf += chunk
+                    # Our own tab.rename emits tab_renamed; relabel() is idempotent,
+                    # so the echo costs one no-op pass and then the loop settles.
+                    *lines, buf = buf.split(b"\n")
+                    if any(b'"event"' in ln for ln in lines) and dirty_at is None:
+                        dirty_at = time.monotonic()
+                now = time.monotonic()
+                if (dirty_at is not None and now >= dirty_at + DEBOUNCE) or now - last_full >= POLL:
+                    relabel()
+                    dirty_at, last_full = None, time.monotonic()
+        except OSError:
+            s.close()
+            time.sleep(1)
+
+
+if __name__ == "__main__":
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    if arg == "--once":
+        print(f"relabelled {relabel()} tab(s)")
+    elif arg == "--dry-run":
+        print(f"{relabel(dry=True)} tab(s) would change")
+    elif arg in ("-h", "--help"):
+        print(__doc__)
+    else:
+        daemon()
