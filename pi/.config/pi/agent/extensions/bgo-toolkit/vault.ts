@@ -90,7 +90,7 @@ export default function (pi: ExtensionAPI) {
     parameters: Type.Object({
       query: Type.Optional(Type.String({ description: "Search query (leave empty to list recent)" })),
       nextId: Type.Optional(Type.Boolean({ description: "Get next available entry ID for creating new entries", default: false })),
-      count: Type.Optional(Type.Number({ description: "Number of results", default: 10 })),
+      count: Type.Optional(Type.Integer({ description: "Number of results", minimum: 1, default: 10 })),
     }),
 
     async execute(_toolCallId, params, _signal, onUpdate) {
@@ -99,10 +99,9 @@ export default function (pi: ExtensionAPI) {
       if (params.nextId) {
         args.push("--next-id", "mj");
       } else if (params.query) {
-        args.push(params.query);
-        if (params.count) args.push("-n", String(params.count));
+        args.push("-n", String(params.count ?? 10), "--", params.query);
       } else {
-        args.push("-n", String(params.count || 10));
+        args.push("--recent", String(params.count ?? 10));
       }
 
       onUpdate?.({ content: [{ type: "text", text: "Querying learning system..." }] });
