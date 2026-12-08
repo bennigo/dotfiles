@@ -284,6 +284,7 @@ def stop() -> bool:
     try:
         pid = int(open(PIDFILE).read().strip())
         os.killpg(pid, signal.SIGTERM)  # piper/python + player share the group
+        os.killpg(pid, signal.SIGCONT)  # a paused (SIGSTOPped) group only dies once resumed
         stopped = True
     except (OSError, ValueError):
         stopped = False
