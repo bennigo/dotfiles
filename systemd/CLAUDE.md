@@ -45,6 +45,23 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `ac-unplug-watch.service` | Simple | `enable --now` | Clears the Waybar keep-awake flag on AC unplug (`udevadm monitor`, no root). See `sway/.config/sway/CLAUDE.md` → "Lid Switch" |
 | `claude-rc@.service` | Template (instance = escaped path) | `enable --now "claude-rc@$(systemd-escape --path DIR).service"` | Claude Code Remote Control server in DIR — start new laptop sessions from the phone/claude.ai/code. See `claude-code/CLAUDE.md` → "Remote Control" |
 
+## Upgrading herdr (stop → update → start)
+
+`herdr update --handoff` is **unsafe under `herdr.service`**: when the old server (the unit's
+MainPID) exits after handing off, systemd treats the service as finished and kills the whole
+cgroup — every pane (herdr issue #4972). 0.9.5 has no sd_notify/MAINPID support, so do not
+use `--handoff` here. `herdr update` also refuses to run inside a herdr pane. The working
+recipe (2026-12-08, 0.8.0 → 0.9.5), run as its own unit so it survives the panes dying:
+
+```bash
+systemd-run --user --collect --no-block --unit=herdr-upgrade /bin/bash -c \
+  'exec >>~/.local/state/herdr/upgrade.log 2>&1; sleep 8; systemctl --user stop herdr.service;
+   ~/.local/bin/herdr update; systemctl --user start herdr.service'
+herdr integration status            # afterwards: reinstall outdated claude / pi hooks
+```
+
+Agents come back as shells with resume hints (`resume_agents_on_restore = false`).
+
 ## herdr persistence (why rebooting is cheap)
 
 herdr writes `~/.config/herdr/session.json` continuously (log events `persist.save`,
