@@ -175,8 +175,8 @@ save, `<leader>ma` apply suggestion under cursor, `<leader>mc` clear, `z=` on a 
   while typing. Spelling → HINT, grammar → WARN, source `greynir`; marks clear on the next edit.
 - `greynir-lint` blanks out front matter, code, links, tags, list markers before checking (same length,
   so positions survive) and locates tokens by forward search (blank lines aren't in `Token.original`).
-- read-aloud: piper (`uv tool install piper-tts`), voices `ugla` (default) / `bui` in
-  `~/.local/share/piper`; `READ_ALOUD_VOICE`, `READ_ALOUD_RATE`.
+- read-aloud: piper, detects is/en per paragraph and translates other languages (Haiku → ollama);
+  details and env vars in `local_bin/CLAUDE.md`. `READ_ALOUD_VOICE`, `READ_ALOUD_RATE`, `READ_ALOUD_TO`.
 
 ### Review, Reading & Dictation Add-ons (2026-12-02)
 

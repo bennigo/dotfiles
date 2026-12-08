@@ -1,92 +1,357 @@
-#!/bin/bash
-# Read text aloud with piper (local neural TTS, Icelandic voices by default).
-#
-# Usage: read-aloud [options] [file]
-#   text comes from the file, else stdin, else the Wayland primary selection
-#   --voice NAME   ugla | bui | any model in ~/.local/share/piper (default: $READ_ALOUD_VOICE or ugla)
-#   --rate X       speaking rate, 1.0 = normal, 1.2 = 20% faster (default: $READ_ALOUD_RATE or 1.0)
-#   --markdown     strip Markdown first (pandoc -t plain); automatic for *.md files
-#   --stop         stop reading
-# Running it while it is already reading stops the current reading (toggle).
-#
-# Install: uv tool install piper-tts
-#          python -m piper.download_voices --data-dir ~/.local/share/piper is_IS-ugla-medium is_IS-bui-medium
+#!/bin/sh
+''''exec "${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools/piper-tts/bin/python" -I "$0" "$@" # '''
+# ↑ sh/python polyglot: sh execs piper-tts's own venv (piper, lingua, anthropic
+#   live there); python sees a harmless string literal.
+HELP = """\
+read-aloud — read text aloud with piper (local neural TTS).
 
-set -euo pipefail
+Icelandic is read with an Icelandic voice, English with an English one; any
+other language is translated first (Claude Haiku, ollama as fallback) and read
+in the target language. Language is detected per paragraph, so mixed documents
+work. Translation runs one paragraph ahead of the voice, so reading starts fast.
 
-VOICE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/piper"
-VOICE="${READ_ALOUD_VOICE:-ugla}"
-RATE="${READ_ALOUD_RATE:-1.0}"
-MARKDOWN=0
-PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/read-aloud.pid"
+Usage: read-aloud [options] [file]
+  text from FILE (.md/.pdf/.docx/.odt/.html converted), else stdin,
+  else the Wayland primary selection (whatever is highlighted)
 
-stop() {
-    if [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-        # Kill the whole process group (piper + player).
-        kill -- -"$(cat "$PIDFILE")" 2>/dev/null || true
-        rm -f "$PIDFILE"
+  --to en|is        language to translate other languages into (default: $READ_ALOUD_TO or en)
+  --local           translate with ollama only — the text never leaves the machine
+  --no-translate    read foreign text untranslated (with the English voice)
+  --lang is|en|auto force the source language (default: auto)
+  --voice NAME      Icelandic voice: ugla | bui (default: $READ_ALOUD_VOICE or ugla)
+  --en-voice NAME   English voice (default: $READ_ALOUD_EN_VOICE or lessac)
+  --rate X          speaking rate, 1.0 normal, 1.2 = 20% faster (default: $READ_ALOUD_RATE or 1.0)
+  --markdown        strip Markdown first (automatic for *.md)
+  --print           show detected language / translation, play nothing
+  --fg              stay in the foreground (debugging)
+  --stop            stop reading
+Running it while it is already reading stops the current reading (toggle).
+
+Env: READ_ALOUD_MODEL (claude-haiku-5-5), READ_ALOUD_LOCAL_MODEL (qwen3.5:latest)
+Install: uv tool install piper-tts --with lingua-language-detector --with anthropic
+         piper download: python -m piper.download_voices --data-dir ~/.local/share/piper \\
+           is_IS-ugla-medium is_IS-bui-medium en_US-lessac-medium
+"""
+
+import glob
+import json
+import os
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import urllib.request
+
+VOICE_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "piper")
+PIDFILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "read-aloud.pid")
+CLOUD_MODEL = os.environ.get("READ_ALOUD_MODEL", "claude-haiku-5-5")
+LOCAL_MODEL = os.environ.get("READ_ALOUD_LOCAL_MODEL", "qwen3.5:latest")
+OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+if not OLLAMA.startswith("http"):
+    OLLAMA = "http://" + OLLAMA
+NAMES = {"is": "Icelandic", "en": "English"}
+FIRST_BATCH, BATCH = 400, 2000  # chars per translation call: small first → fast start
+SHORT = 40  # letters; shorter paragraphs (headings, "GPS") take the document's language
+
+
+def notify(msg: str, urgent: bool = False) -> None:
+    if sys.stderr.isatty():
+        print(f"read-aloud: {msg}", file=sys.stderr)
+    else:
+        subprocess.run(["notify-send", "-a", "read-aloud", "-t", "4000",
+                        *(["-u", "critical"] if urgent else []), "read-aloud", msg],
+                       stderr=subprocess.DEVNULL, check=False)
+
+
+# ── input ────────────────────────────────────────────────────────────────────
+def read_input(path: str, markdown: bool) -> str:
+    if path:
+        ext = os.path.splitext(path)[1].lower()
+        if ext == ".pdf":
+            return subprocess.run(["pdftotext", "-enc", "UTF-8", path, "-"],
+                                  capture_output=True, text=True, check=True).stdout
+        if ext in (".docx", ".odt", ".html", ".htm", ".epub", ".rtf"):
+            fmt = {".htm": "html"}.get(ext, ext.lstrip("."))
+            return pandoc_plain(open(path, "rb").read(), fmt)
+        text = open(path, encoding="utf-8", errors="replace").read()
+        markdown = markdown or ext == ".md"
+    elif not sys.stdin.isatty():
+        text = sys.stdin.read()
+    else:
+        text = subprocess.run(["wl-paste", "--primary", "--no-newline"],
+                              capture_output=True, text=True, check=False).stdout
+    if markdown:
+        text = pandoc_plain(text.encode(), "markdown+wikilinks_title_after_pipe")
+    return text
+
+
+def pandoc_plain(data: bytes, fmt: str) -> str:
+    return subprocess.run(["pandoc", "-f", fmt, "-t", "plain", "--wrap=none"],
+                          input=data, capture_output=True, check=True).stdout.decode()
+
+
+def paragraphs(text: str) -> list[str]:
+    """Blank-line separated blocks, hard wraps joined (pdftotext, mail)."""
+    out = []
+    for block in re.split(r"\n\s*\n", text.replace("\f", "\n\n")):
+        p = re.sub(r"-\n(?=[a-zþæöðáéíóúý])", "", block)  # de-hyphenate wrapped words
+        p = re.sub(r"\s+", " ", p).strip()
+        if re.search(r"\w", p):
+            out.append(p)
+    return out
+
+
+# ── language ─────────────────────────────────────────────────────────────────
+def detector():
+    from lingua import Language as L, LanguageDetectorBuilder
+    langs = [L.ICELANDIC, L.ENGLISH, L.GERMAN, L.FRENCH, L.SPANISH, L.ITALIAN,
+             L.PORTUGUESE, L.DUTCH, L.DANISH, L.SWEDISH, L.BOKMAL, L.NYNORSK,
+             L.FINNISH, L.POLISH, L.CZECH, L.RUSSIAN, L.UKRAINIAN, L.LATIN,
+             L.ESPERANTO, L.CHINESE, L.JAPANESE, L.KOREAN, L.ARABIC, L.TURKISH]
+    return LanguageDetectorBuilder.from_languages(*langs).build()
+
+
+def tag_languages(paras: list[str], forced: str) -> list[tuple[str, str]]:
+    if forced in ("is", "en"):
+        return [(forced, p) for p in paras]
+    det = detector()
+    code = lambda r: r.iso_code_639_1.name.lower() if r else ""
+    doc = code(det.detect_language_of(" ".join(paras)[:5000])) or "is"
+    tagged = []
+    for p in paras:
+        letters = len(re.findall(r"[^\W\d_]", p))
+        lang = code(det.detect_language_of(p)) if letters >= SHORT else ""
+        tagged.append((lang or doc, p))
+    return tagged
+
+
+# ── translation ──────────────────────────────────────────────────────────────
+def system_prompt(src: str, dst: str) -> str:
+    return (f"Translate the user's text from language code '{src}' into {NAMES[dst]}. "
+            "Output only the translation: no preface, no notes, no quotation marks. "
+            "Keep paragraph breaks (blank lines). The result will be read aloud by a "
+            "speech synthesizer, so write it as natural prose.")
+
+
+def translate_cloud(text: str, src: str, dst: str) -> str:
+    import anthropic
+    client = anthropic.Anthropic(timeout=45.0, max_retries=1)
+    msg = client.messages.create(
+        model=CLOUD_MODEL, max_tokens=16000,
+        output_config={"effort": "low"},
+        system=system_prompt(src, dst),
+        messages=[{"role": "user", "content": text}],
+    )
+    if msg.stop_reason == "refusal":
+        raise RuntimeError("refused")
+    out = "".join(b.text for b in msg.content if b.type == "text").strip()
+    if not out:
+        raise RuntimeError("empty translation")
+    return out
+
+
+def translate_local(text: str, src: str, dst: str) -> str:
+    body = json.dumps({"model": LOCAL_MODEL, "stream": False, "think": False,
+                       "options": {"temperature": 0.2},
+                       "messages": [{"role": "system", "content": system_prompt(src, dst)},
+                                    {"role": "user", "content": text}]}).encode()
+    req = urllib.request.Request(f"{OLLAMA}/api/chat", body, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        out = json.load(r)["message"]["content"]
+    out = re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
+    if not out:
+        raise RuntimeError("empty translation")
+    return out
+
+
+class Translator:
+    def __init__(self, local: bool):
+        self.local = local
+        self.cloud_ok = not local
+        self.told: set[str] = set()
+
+    def __call__(self, text: str, src: str, dst: str) -> tuple[str, str]:
+        if self.cloud_ok:
+            try:
+                return translate_cloud(text, src, dst), "Haiku"
+            except Exception as e:  # noqa: BLE001 — any failure → local fallback
+                self.cloud_ok = False  # don't wait on a dead API for every paragraph
+                notify(f"Claude unavailable ({type(e).__name__}), using ollama")
+        return translate_local(text, src, dst), "ollama"
+
+
+def segments(tagged, dst: str, translate: Translator | None):
+    """Yield (lang, text) ready to speak; foreign runs are translated in batches."""
+    i, first = 0, True
+    while i < len(tagged):
+        lang, text = tagged[i]
+        if lang in NAMES or translate is None:
+            yield (lang if lang in NAMES else "en"), text
+            i += 1
+            continue
+        batch, size = [], 0  # consecutive paragraphs in the same foreign language
+        limit = FIRST_BATCH if first else BATCH
+        while i < len(tagged) and tagged[i][0] == lang and (not batch or size + len(tagged[i][1]) <= limit):
+            batch.append(tagged[i][1]); size += len(tagged[i][1]); i += 1
+        first = False
+        try:
+            out, engine = translate("\n\n".join(batch), lang, dst)
+            if lang not in translate.told:
+                translate.told.add(lang)
+                notify(f"{lang} → {dst} ({engine})")
+            for p in paragraphs(out):
+                yield dst, p
+        except Exception as e:  # noqa: BLE001
+            notify(f"translation failed ({type(e).__name__}: {e}); reading {lang} as is", urgent=True)
+            for p in batch:
+                yield "en", p
+
+
+# ── speech ───────────────────────────────────────────────────────────────────
+def find_voice(name: str) -> str:
+    if os.path.isfile(name):
+        return name
+    hits = sorted(glob.glob(os.path.join(VOICE_DIR, f"*{name}*.onnx")))
+    if not hits:
+        raise SystemExit(f"read-aloud: no piper voice matching '{name}' in {VOICE_DIR}")
+    return hits[0]
+
+
+class Player:
+    """One pw-play/aplay per sample rate; reopened only when the rate changes."""
+    def __init__(self):
+        self.proc, self.rate = None, 0
+
+    def write(self, rate: int, data: bytes) -> None:
+        if rate != self.rate:
+            self.close()
+            # pw-play ≥1.6 needs --raw for headerless PCM on stdin.
+            cmd = (["pw-play", "--raw", "--rate", str(rate), "--channels", "1", "--format", "s16", "-"]
+                   if shutil.which("pw-play")
+                   else ["aplay", "-q", "-r", str(rate), "-f", "S16_LE", "-t", "raw", "-c", "1", "-"])
+            self.proc, self.rate = subprocess.Popen(cmd, stdin=subprocess.PIPE), rate
+        self.proc.stdin.write(data)
+        self.proc.stdin.flush()
+
+    def close(self) -> None:
+        if self.proc:
+            self.proc.stdin.close()
+            self.proc.wait()
+            self.proc = None
+
+
+def speak(stream, voices: dict[str, str], rate: float) -> None:
+    from piper import PiperVoice, SynthesisConfig
+    loaded: dict[str, PiperVoice] = {}
+    cfg = SynthesisConfig(length_scale=1 / rate)
+    player = Player()
+    silence = lambda sr: b"\0\0" * int(sr * 0.35)  # pause between paragraphs
+    for lang, text in stream:
+        if lang not in loaded:
+            loaded[lang] = PiperVoice.load(voices[lang])
+        for chunk in loaded[lang].synthesize(text, cfg):
+            player.write(chunk.sample_rate, chunk.audio_int16_bytes)
+        player.write(player.rate, silence(player.rate))
+    player.close()
+
+
+def prefetch(gen, depth: int = 4):
+    """Run the translation generator in a thread, `depth` segments ahead of the voice."""
+    q: queue.Queue = queue.Queue(maxsize=depth)
+    end = object()
+
+    def run():
+        try:
+            for item in gen:
+                q.put(item)
+        finally:
+            q.put(end)
+    threading.Thread(target=run, daemon=True).start()
+    while (item := q.get()) is not end:
+        yield item
+
+
+# ── control ──────────────────────────────────────────────────────────────────
+def stop() -> bool:
+    try:
+        pid = int(open(PIDFILE).read().strip())
+        os.killpg(pid, signal.SIGTERM)  # piper/python + player share the group
+        stopped = True
+    except (OSError, ValueError):
+        stopped = False
+    try:
+        os.unlink(PIDFILE)
+    except OSError:
+        pass
+    return stopped
+
+
+def main(argv: list[str]) -> int:
+    o = {"to": os.environ.get("READ_ALOUD_TO", "en"), "lang": "auto",
+         "voice": os.environ.get("READ_ALOUD_VOICE", "ugla"),
+         "en-voice": os.environ.get("READ_ALOUD_EN_VOICE", "lessac"),
+         "rate": os.environ.get("READ_ALOUD_RATE", "1.0")}
+    flags, path = set(), ""
+    args = iter(argv)
+    for a in args:
+        if a in ("-h", "--help"):
+            print(HELP); return 0
+        if a.lstrip("-") in o and a.startswith("--"):
+            o[a[2:]] = next(args, "")
+        elif a in ("--local", "--no-translate", "--markdown", "--print", "--fg", "--stop"):
+            flags.add(a[2:])
+        elif a.startswith("-"):
+            print(f"read-aloud: unknown option {a}", file=sys.stderr); return 1
+        else:
+            path = a
+    if "stop" in flags:
+        stop(); return 0
+    if o["to"] not in NAMES:
+        print("read-aloud: --to must be is or en", file=sys.stderr); return 1
+    if "print" not in flags and stop():  # toggle
         return 0
-    fi
-    rm -f "$PIDFILE"
-    return 1
-}
 
-FILE=""
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --voice)    VOICE="$2"; shift ;;
-        --rate)     RATE="$2"; shift ;;
-        --markdown) MARKDOWN=1 ;;
-        --stop)     stop; exit 0 ;;
-        -h|--help)  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        -*)         echo "Unknown option: $1" >&2; exit 1 ;;
-        *)          FILE="$1" ;;
-    esac
-    shift
-done
+    paras = paragraphs(read_input(path, "markdown" in flags))
+    if not paras:
+        print("read-aloud: nothing to read", file=sys.stderr); return 1
+    voices = {"is": find_voice(o["voice"]), "en": find_voice(o["en-voice"])}
 
-# Toggle: a second invocation while reading just stops it.
-if stop; then
-    exit 0
-fi
+    if not flags & {"print", "fg"}:  # detach: return to the caller now
+        if os.fork():
+            return 0
+        os.setsid()
+        devnull = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(devnull, fd)
+    detached = not flags & {"print", "fg"}
+    if detached:  # session leader → pid == pgid, so stop() can kill the whole group
+        with open(PIDFILE, "w") as f:
+            f.write(str(os.getpid()))
 
-# Resolve the voice: a bare name like "ugla" → is_IS-ugla-medium.onnx
-MODEL="$VOICE"
-if [[ ! -f "$MODEL" ]]; then
-    MODEL=$(ls "$VOICE_DIR"/*"$VOICE"*.onnx 2>/dev/null | head -1 || true)
-fi
-if [[ -z "$MODEL" || ! -f "$MODEL" ]]; then
-    echo "read-aloud: no piper voice matching '$VOICE' in $VOICE_DIR" >&2
-    exit 1
-fi
-SAMPLE_RATE=$(jq -r '.audio.sample_rate // 22050' "$MODEL.json" 2>/dev/null || echo 22050)
-# piper's length_scale is the inverse of the speaking rate.
-LENGTH_SCALE=$(awk -v r="$RATE" 'BEGIN { printf "%.3f", 1 / r }')
+    tagged = tag_languages(paras, o["lang"])
+    translate = None if "no-translate" in flags else Translator("local" in flags)
+    gen = segments(tagged, o["to"], translate)
+    try:
+        if "print" in flags:
+            for lang, text in gen:
+                print(f"[{lang}] {text}\n")
+        else:
+            speak(prefetch(gen), voices, float(o["rate"]))
+    except BrokenPipeError:
+        notify("audio player exited early", urgent=True)
+        return 1
+    finally:
+        if detached:
+            try:
+                if open(PIDFILE).read().strip() == str(os.getpid()):
+                    os.unlink(PIDFILE)
+            except OSError:
+                pass
+    return 0
 
-if [[ -n "$FILE" ]]; then
-    TEXT=$(<"$FILE")
-    [[ "$FILE" == *.md ]] && MARKDOWN=1
-elif [[ ! -t 0 ]]; then
-    TEXT=$(cat)
-else
-    TEXT=$(wl-paste --primary --no-newline 2>/dev/null || true)
-fi
-[[ -z "${TEXT//[[:space:]]/}" ]] && { echo "read-aloud: nothing to read" >&2; exit 1; }
 
-if [[ $MARKDOWN -eq 1 ]]; then
-    TEXT=$(printf '%s' "$TEXT" | pandoc -f markdown+wikilinks_title_after_pipe -t plain --wrap=none)
-fi
-
-if command -v pw-play >/dev/null; then
-    PLAY=(pw-play --rate "$SAMPLE_RATE" --channels 1 --format s16 -)
-else
-    PLAY=(aplay -q -r "$SAMPLE_RATE" -f S16_LE -t raw -c 1 -)
-fi
-
-# Own process group, so --stop / a second call can kill piper and the player together.
-printf '%s\n' "$TEXT" | setsid bash -c '
-    echo $$ > "$1"; shift
-    piper -m "$1" --length-scale "$2" --output-raw 2>/dev/null | "${@:3}"
-    rm -f "'"$PIDFILE"'"
-' _ "$PIDFILE" "$MODEL" "$LENGTH_SCALE" "${PLAY[@]}" &
-disown
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

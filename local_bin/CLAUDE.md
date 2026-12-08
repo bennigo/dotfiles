@@ -31,7 +31,7 @@
 | Script | Purpose |
 |--------|---------|
 | `voice-input` | Speech-to-text via faster-whisper with Wayland clipboard (auto/en/is) |
-| `read-aloud` | Text-to-speech with piper (Icelandic voices `ugla`/`bui` in `~/.local/share/piper`). Text from file, stdin or primary selection; `--markdown` strips markup; second call stops (toggle, process group). `--voice`, `--rate` |
+| `read-aloud` | TTS with piper (Python, runs in the piper-tts uv venv via sh/python polyglot). Detects language per paragraph (lingua): Icelandic → `ugla`/`bui`, English → `lessac`; other languages translated first (Claude Haiku `claude-haiku-5-5`, ollama fallback; `--local` = ollama only) into `--to en` (default) or `--to is`, one batch ahead of the voice. Input: file (.md/.pdf/.docx/.odt/.html), stdin or primary selection. Second call stops (toggle, session/process group). `--print` dry run, `--fg`, `--rate`, `--voice`, `--en-voice`, `--lang`, `--no-translate`. Sway: `$mod+Alt+r` / `$mod+Alt+Shift+r` (→ is) |
 
 ### Writing
 | Script | Purpose |
@@ -124,7 +124,7 @@ Core dependencies used across multiple scripts:
 | `swappy` | run_swappy.sh |
 | `pandoc` + `xelatex` | print-md |
 | `faster-whisper` | voice-input |
-| `piper-tts` (uv tool) + `pw-play`/`aplay` | read-aloud |
+| `piper-tts` (uv tool, `--with lingua-language-detector --with anthropic`) + voices in `~/.local/share/piper` + `pw-play --raw`/`aplay`; ollama (fallback) | read-aloud |
 | `reynir-correct` (uv tool) | greynir-lint |
 | `typst`, `mmdc` (mermaid-cli, uses system Chrome) | print-md (optional) |
 | `gio` | mtp-automount |

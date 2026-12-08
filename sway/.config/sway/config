@@ -307,6 +307,10 @@ bindsym $mod+Shift+v exec ~/.local/bin/voice-input --toggle
 bindsym $mod+Alt+v exec ~/.local/bin/voice-input --toggle -l is
 ## Voice (Pi-samræmt) // Toggle voice → skrifar beint í glugga, auto — sami takki og á Pi // 🎙️⌨️ ##
 bindsym Ctrl+Alt+z exec ~/.local/bin/voice-input --toggle --type
+## Voice // Lesa merktan texta upphátt (is/en, annað þýtt á ensku) — aftur = stöðva // 🔊 ##
+bindsym $mod+Alt+r exec ~/.local/bin/read-aloud
+## Voice // Lesa merktan texta, annað þýtt á íslensku — aftur = stöðva // 🔊🇮🇸 ##
+bindsym $mod+Alt+Shift+r exec ~/.local/bin/read-aloud --to is
 # floating terminal
 ## Apps // Open floating terminal // 🪟🖥️ ##
 bindsym $mod+t exec $term --class "terminal_floating"
