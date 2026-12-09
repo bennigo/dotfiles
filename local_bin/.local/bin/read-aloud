@@ -22,14 +22,14 @@ Usage: read-aloud [options] [file]
   --en-voice NAME   English voice (default: $READ_ALOUD_EN_VOICE or lessac)
   --rate X          speaking rate, 1.0 normal, 1.2 = 20% faster (default: $READ_ALOUD_RATE or 1.0)
   --markdown        strip Markdown first (automatic for *.md)
-  --print           show detected language / translation, play nothing
+  --print           show detected language / translation (Icelandic normalized), play nothing
   --fg              stay in the foreground (debugging)
   --pause           pause / resume (toggle)
   --stop            stop reading
 Running it while it is already reading stops the current reading (toggle).
 
 Env: READ_ALOUD_MODEL (claude-haiku-5-5), READ_ALOUD_LOCAL_MODEL (qwen3.5:latest)
-Install: uv tool install piper-tts --with lingua-language-detector --with anthropic
+Install: uv tool install piper-tts --with lingua-language-detector --with anthropic --with tokenizer
          piper download: python -m piper.download_voices --data-dir ~/.local/share/piper \\
            is_IS-ugla-medium is_IS-bui-medium en_US-lessac-medium
 """
@@ -56,6 +56,8 @@ if not OLLAMA.startswith("http"):
     OLLAMA = "http://" + OLLAMA
 NAMES = {"is": "Icelandic", "en": "English"}
 FIRST_BATCH, BATCH = 400, 2000  # chars per translation call: small first → fast start
+IS_LENGTH, IS_NOISE_W = 1.08, 0.9  # piper defaults 1.0, 0.8
+SENT_PAUSE, PARA_PAUSE = 0.35, 0.3  # seconds of silence after each sentence / extra per paragraph
 SHORT = 40  # letters; shorter paragraphs (headings, "GPS") take the document's language
 
 
@@ -215,6 +217,72 @@ def segments(tagged, dst: str, translate: Translator | None):
                 yield "en", p
 
 
+# ── Icelandic normalization (Miðeind tokenizer) ─────────────────────────────
+MONTHS = ["janúar", "febrúar", "mars", "apríl", "maí", "júní", "júlí", "ágúst",
+          "september", "október", "nóvember", "desember"]
+# "12. desember" → "tólfta desember" (dative/accusative weak form used for dates)
+_ORD_DATE = ["", "fyrsta", "annan", "þriðja", "fjórða", "fimmta", "sjötta", "sjöunda",
+             "áttunda", "níunda", "tíunda", "ellefta", "tólfta", "þrettánda", "fjórtánda",
+             "fimmtánda", "sextánda", "sautjánda", "átjánda", "nítjánda", "tuttugasta"]
+# "3. kafli" → "þriðji kafli" (masculine nominative: kafli, liður, hluti …)
+_ORD_NOM = ["", "fyrsti", "annar", "þriðji", "fjórði", "fimmti", "sjötti", "sjöundi",
+            "áttundi", "níundi", "tíundi", "ellefti", "tólfti", "þrettándi", "fjórtándi",
+            "fimmtándi", "sextándi", "sautjándi", "átjándi", "nítjándi", "tuttugasti"]
+
+
+def ord_date(d: int) -> str:
+    if d <= 20:
+        return _ORD_DATE[d]
+    tens = "tuttugasta" if d < 30 else "þrítugasta"
+    return tens if d % 10 == 0 else f"{tens} og {_ORD_DATE[d % 10]}"
+
+
+def say_token(tk, t, first: bool = False) -> str:
+    k, txt, val = t.kind, t.txt, t.val
+    if k == tk.TOK.WORD and val and "." in txt:  # known abbreviation
+        return val[0][0]
+    if k == tk.TOK.TIME:
+        h, m, _ = val
+        return f"klukkan {h}" + (f" {m:02d}" if m else "")
+    if k in (tk.TOK.DATEABS, tk.TOK.DATEREL) and val[1] and val[2]:
+        y, mo, d = val
+        return f"{ord_date(d)} {MONTHS[mo - 1]}" + (f" {y}" if y else "")
+    if k == tk.TOK.ORDINAL and isinstance(val, int):
+        # Heading ("3. kafli") → nominative; after a word ("sbr. 3. lið") → -a form.
+        if 0 < val <= 20:
+            return _ORD_NOM[val] if first else _ORD_DATE[val]
+        return str(val)
+    if k == tk.TOK.AMOUNT:
+        return txt.replace("kr.", "krónur").replace("ISK", "krónur")
+    if k == tk.TOK.PERCENT:
+        return txt.replace("%", " prósent")
+    return txt
+
+
+def sentences_is(text: str) -> list[str]:
+    """Split into sentences the way a reader would and spell out abbreviations,
+    dates, ordinals, clock times — so piper neither spells "t.d." nor breaks
+    the sentence at every abbreviation period."""
+    try:
+        import tokenizer as tk
+    except ImportError:  # Miðeind tokenizer missing: let piper split as before
+        return [text]
+    out, cur = [], []
+    for t in tk.tokenize(text):
+        if t.kind == tk.TOK.S_END:
+            if cur:
+                s = " ".join(cur)
+                for p in ",.;:?!)":
+                    s = s.replace(f" {p}", p)
+                s = s.replace("( ", "(")
+                # an abbreviation that ended the sentence ate its period: give it back
+                out.append(s if s[-1] in ".?!:;…\"”)" else s + ".")
+            cur = []
+        elif t.txt:
+            cur.append(say_token(tk, t, first=not cur))
+    return out
+
+
 # ── speech ───────────────────────────────────────────────────────────────────
 def find_voice(name: str) -> str:
     if os.path.isfile(name):
@@ -251,15 +319,21 @@ class Player:
 def speak(stream, voices: dict[str, str], rate: float) -> None:
     from piper import PiperVoice, SynthesisConfig
     loaded: dict[str, PiperVoice] = {}
-    cfg = SynthesisConfig(length_scale=1 / rate)
+    cfg = {  # Icelandic: a touch slower with livelier phone durations (A/B-chosen 2026-12-09)
+        "is": SynthesisConfig(length_scale=IS_LENGTH / rate, noise_w_scale=IS_NOISE_W),
+        "en": SynthesisConfig(length_scale=1 / rate),
+    }
     player = Player()
-    silence = lambda sr: b"\0\0" * int(sr * 0.35)  # pause between paragraphs
+    silence = lambda sec: player.write(player.rate, b"\0\0" * int(player.rate * sec))
     for lang, text in stream:
         if lang not in loaded:
             loaded[lang] = PiperVoice.load(voices[lang])
-        for chunk in loaded[lang].synthesize(text, cfg):
-            player.write(chunk.sample_rate, chunk.audio_int16_bytes)
-        player.write(player.rate, silence(player.rate))
+        # Icelandic gets its own sentence split so "kl." / "t.d." don't end sentences.
+        for sent in sentences_is(text) if lang == "is" else [text]:
+            for chunk in loaded[lang].synthesize(sent, cfg[lang]):  # one chunk per sentence
+                player.write(chunk.sample_rate, chunk.audio_int16_bytes)
+                silence(SENT_PAUSE)
+        silence(PARA_PAUSE)
     player.close()
 
 
@@ -358,7 +432,7 @@ def main(argv: list[str]) -> int:
     try:
         if "print" in flags:
             for lang, text in gen:
-                print(f"[{lang}] {text}\n")
+                print(f"[{lang}] " + (" ".join(sentences_is(text)) if lang == "is" else text) + "\n")
         else:
             speak(prefetch(gen), voices, float(o["rate"]))
     except BrokenPipeError:

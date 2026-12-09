@@ -31,7 +31,7 @@
 | Script | Purpose |
 |--------|---------|
 | `voice-input` | Speech-to-text via faster-whisper with Wayland clipboard (auto/en/is) |
-| `read-aloud` | TTS with piper (Python, runs in the piper-tts uv venv via sh/python polyglot). Detects language per paragraph (lingua): Icelandic → `ugla`/`bui`, English → `lessac`; other languages translated first (Claude Haiku `claude-haiku-5-5`, ollama fallback; `--local` = ollama only) into `--to en` (default) or `--to is`, one batch ahead of the voice. Input: file (.md/.pdf/.docx/.odt/.html), stdin or primary selection. Second call stops (toggle, session/process group). `--print` dry run, `--fg`, `--rate`, `--voice`, `--en-voice`, `--lang`, `--no-translate`. `--pause` toggles SIGSTOP/SIGCONT on the group. Stdin is read only when it is a pipe/file (sway gives /dev/null). Sway: `$mod+Alt+r` read/stop, `$mod+Alt+Shift+r` (→ is), `$mod+Alt+p` pause |
+| `read-aloud` | TTS with piper (Python, runs in the piper-tts uv venv via sh/python polyglot). Detects language per paragraph (lingua): Icelandic → `ugla`/`bui`, English → `lessac`; other languages translated first (Claude Haiku `claude-haiku-5-5`, ollama fallback; `--local` = ollama only) into `--to en` (default) or `--to is`, one batch ahead of the voice. Input: file (.md/.pdf/.docx/.odt/.html), stdin or primary selection. Second call stops (toggle, session/process group). `--print` dry run, `--fg`, `--rate`, `--voice`, `--en-voice`, `--lang`, `--no-translate`. `--pause` toggles SIGSTOP/SIGCONT on the group. Icelandic is normalized with Miðeind `tokenizer` (abbreviations expanded so "kl."/"t.d." neither get spelled nor end sentences; dates/ordinals → "tólfta desember", "þriðja lið"; %/kr.) and spoken sentence by sentence with `length_scale 1.08`, `noise_w 0.9`; 0.35 s pause per sentence, +0.3 s per paragraph (A/B-chosen 2026-12-09). Stdin is read only when it is a pipe/file (sway gives /dev/null). Sway: `$mod+Alt+r` read/stop, `$mod+Alt+Shift+r` (→ is), `$mod+Alt+p` pause |
 | `piper-speak` | speech-dispatcher → piper bridge (`sd_generic`, see `speech-dispatcher/`): text on stdin, `<voice> <rate 0..200>` → `pw-play --raw`. Gives Firefox Narrate / `spd-say` / Orca the Icelandic voices |
 
 ### Writing
@@ -125,7 +125,7 @@ Core dependencies used across multiple scripts:
 | `swappy` | run_swappy.sh |
 | `pandoc` + `xelatex` | print-md |
 | `faster-whisper` | voice-input |
-| `piper-tts` (uv tool, `--with lingua-language-detector --with anthropic`) + voices in `~/.local/share/piper` + `pw-play --raw`/`aplay`; ollama (fallback) | read-aloud |
+| `piper-tts` (uv tool, `--with lingua-language-detector --with anthropic --with tokenizer`) + voices in `~/.local/share/piper` + `pw-play --raw`/`aplay`; ollama (fallback) | read-aloud |
 | `reynir-correct` (uv tool) | greynir-lint |
 | `typst`, `mmdc` (mermaid-cli, uses system Chrome) | print-md (optional) |
 | `gio` | mtp-automount |
