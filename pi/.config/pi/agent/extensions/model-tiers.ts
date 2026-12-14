@@ -6,7 +6,7 @@
  *   Tier  Key     Model                            Cost
  *   ----  ------  -------------------------------  --------------------------
  *   free  Ctrl+5  kimi-coding/k3 (1M)              $0 (Kimi subscription)
- *   std   Ctrl+1  openai-codex/gpt-6.1-sol        $0 (OpenAI company sub) ← session default
+ *   std   Ctrl+1  openai-codex/gpt-6.3-astra       $0 (OpenAI company sub) ← session default
  *   deep  Ctrl+4  zai-coding-cn/glm-5.3-flash      $0 (GLM Coding Plan)
  *   flash Ctrl+2  deepseek/deepseek-flash          ~$0.30/$1.20 per M tok (cheap paid)
  *   pro   Ctrl+3  deepseek/deepseek-v4-pro         ~$1.32/$3.96 per M tok (paid, special occasions)
@@ -21,7 +21,7 @@
  * check your org's policy before using it for non-work tasks.
  *
  * Philosophy:
- *   - Default is Copilot Sonnet 5: subscription = $0 marginal, newest Sonnet.
+ *   - Default is GPT-6.3 Astra on the Codex subscription; Ctrl+7 keeps Sol for longer contexts.
  *     (Anthropic models are otherwise used mostly via Claude Code — in pi the
  *     free "think harder" lane is GLM, not Opus.)
  *   - DeepSeek Flash is the sanctioned "alternative default" for high-volume or
@@ -56,7 +56,7 @@
  *   /glm     → GLM-5.3               (paid flagship GLM, Ctrl+6)
  *   /free    → Kimi K3 (1M)          (free subscription, biggest context)
  *   /codex   → GPT-6.1 Sol (Codex)   (ChatGPT work seat, Ctrl+7)
- *   /std     → Claude Sonnet 5       (back to default)
+ *   /std     → GPT-6.3 Astra         (back to default)
  *   /local   → Llama 3.1 8B          (on-device)
  *   /tier    → show tier table + current model
  *
@@ -92,11 +92,11 @@ const TIERS: Tier[] = [
     key: "std",
     shortcut: "ctrl+1",
     provider: "openai-codex",
-    id: "gpt-6.1-sol",
-    label: "GPT-6.1 Sol",
+    id: "gpt-6.3-astra",
+    label: "GPT-6.3 Astra",
     cost: "$0 (OpenAI Codex)",
     paid: false,
-    blurb: "Session default — 500K ctx, company subscription",
+    blurb: "Session default — 272K ctx, company subscription",
   },
   {
     key: "flash",
@@ -364,7 +364,7 @@ export default function (pi: ExtensionAPI) {
       }
       lines.push("");
       lines.push(
-        "Rule of thumb: Sonnet 5 (Ctrl+1) for everything · Flash (Ctrl+2) for volume · GLM-5.3-HS (Ctrl+4) for hard · Kimi K3 (Ctrl+5) for huge context · Codex (Ctrl+7) for agentic coding on the work seat · Pro (Ctrl+3) only when you specifically want DeepSeek's best."
+        "Rule of thumb: Astra (Ctrl+1) by default · Flash (Ctrl+2) for volume · GLM-5.3-HS (Ctrl+4) for hard · Kimi K3 (Ctrl+5) for huge context · Sol (Ctrl+7) for 500K context · Pro (Ctrl+3) only when you specifically want DeepSeek's best."
       );
       ctx.ui.notify(lines.join("\n"), "info");
     },
@@ -478,7 +478,7 @@ export default function (pi: ExtensionAPI) {
     if (!suggestedCheaper && isPaidModel(cur.provider, cur.id) && isTrivial(prompt)) {
       suggestedCheaper = true;
       ctx.ui.notify(
-        `💡 Trivial prompt on paid model ${cur.provider}/${cur.id}. Ctrl+1 = free Sonnet, Ctrl+2 = cheap Flash. (Once-per-session hint.)`,
+        `💡 Trivial prompt on paid model ${cur.provider}/${cur.id}. Ctrl+1 = Astra (Codex subscription), Ctrl+2 = cheap Flash. (Once-per-session hint.)`,
         "info"
       );
       return;
@@ -491,7 +491,7 @@ export default function (pi: ExtensionAPI) {
     if (!suggestedStronger && onCheapLane && isHeavy(prompt)) {
       suggestedStronger = true;
       ctx.ui.notify(
-        `💡 Heavy-looking prompt on ${cur.id}. Ctrl+1 = Sonnet 5 (free), Ctrl+4 = GLM-5.3-Highspeed (free, strong). (Once-per-session hint.)`,
+        `💡 Heavy-looking prompt on ${cur.id}. Ctrl+1 = Astra (Codex subscription), Ctrl+4 = GLM-5.3-Highspeed (free, strong). (Once-per-session hint.)`,
         "info"
       );
     }
@@ -519,7 +519,7 @@ export default function (pi: ExtensionAPI) {
     if (isPaidModel(cur.provider, cur.id) && !suggestedCheaper) {
       suggestedCheaper = true;
       ctx.ui.notify(
-        `💸 Session started on paid model ${cur.provider}/${cur.id}. Ctrl+1 = Sonnet ($0), Ctrl+2 = Flash (cheap). /tier for the ladder.`,
+        `💸 Session started on paid model ${cur.provider}/${cur.id}. Ctrl+1 = Astra (Codex subscription), Ctrl+2 = Flash (cheap). /tier for the ladder.`,
         "info"
       );
     }

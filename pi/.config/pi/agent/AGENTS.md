@@ -88,13 +88,13 @@ Custom tools from `bgo-toolkit` package:
 
 ## Default Model
 
-**Copilot Claude Sonnet 5** is the session default (`settings.json`). It's subscription-based so there's zero per-token cost to you — always the safe default for direct work. (Anthropic models are otherwise used mostly via Claude Code; pi's free "think harder" lane is GLM.)
+**GPT-6.3 Astra** (`openai-codex/gpt-6.3-astra`) is the session default (`settings.json`). It uses the work Codex subscription. For longer contexts, switch to GPT-6.1 Sol with Ctrl+7.
 
 The context-model extension auto-detects project complexity on startup and notes when cheap DeepSeek Flash would suffice. The model-tiers extension provides instant switching:
 
 | Key | Command | Model | Cost |
 |-----|---------|-------|------|
-| Ctrl+1 | `/std` | Claude Sonnet 5 (Copilot) | $0 — default |
+| Ctrl+1 | `/std` | GPT-6.3 Astra (openai-codex) | $0 within quota — default, 272K ctx |
 | Ctrl+2 | `/flash` | DeepSeek V4.1 Flash | very cheap (~$0.30/$1.20 per M) — alternative default for familiar/high-volume work |
 | Ctrl+3 | `/pro` | DeepSeek V4 Pro | paid (~$1.32/$3.96 per M) — special occasions, parallel fanout |
 | Ctrl+4 | `/deep` |  GLM-5.3 (z.ai Coding Plan) | $0 (per models.json) — strong reasoning, 1M ctx |

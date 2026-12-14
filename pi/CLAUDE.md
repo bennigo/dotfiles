@@ -50,7 +50,7 @@ Pi resolves keys from `auth.json` before falling back to environment variables.
 |----------|------|-------------|
 | **Anthropic (Claude Pro/Max)** | OAuth via `/login` | token stored by pi in auth.json |
 | **DeepSeek** | API key | `!pass show tokens/deepseek_api_key` in auth.json |
-| **Kimi Code (subscription, default)** | API key | `!pass show tokens/kimi_code_api_key` in auth.json (provider `kimi-coding`). Needs `compat.supportsDeveloperRole:false` or Kimi 400s on the `developer` role. |
+| **Kimi Code (subscription)** | API key | `!pass show tokens/kimi_code_api_key` in auth.json (provider `kimi-coding`). Needs `compat.supportsDeveloperRole:false` or Kimi 400s on the `developer` role. |
 | **GitHub Copilot** | OAuth via `/login` | token stored by pi in auth.json |
 | **OpenAI Codex (ChatGPT Team/Business seat)** | OAuth via `/login openai-codex` | token stored by pi in auth.json (provider `openai-codex`) — see note below |
 | Anthropic API | API key | `ANTHROPIC_API_KEY` (env or auth.json) |
@@ -90,7 +90,8 @@ If a sign-in page's input won't accept typing, remember the keystrokes may be go
 terminal — check `swaymsg -t get_tree` for the focused window before debugging the page, and
 click directly into the field to focus it.
 
-- Default model: `openai-codex/gpt-6.1-sol` (500K ctx, text+image). Tier shortcut: **Ctrl+7** (`/codex`).
+- Default model: `openai-codex/gpt-6.3-astra` (272K ctx), **Ctrl+1** (`/std`).
+- Longer context: `openai-codex/gpt-6.1-sol` (500K ctx), **Ctrl+7** (`/codex`).
 - Check seat allowance with `/usage` (from `@narumitw/pi-usage`), which reports Codex plan usage
   once a same-account `openai-codex` login exists.
 - **Catalog listing ≠ entitlement.** Pi lists 9 `openai-codex` models, but a seat may not unlock
@@ -145,7 +146,7 @@ duplication; existing `CLAUDE.md` hierarchy works as-is.
 ## Usage
 
 ```bash
-pi                              # Interactive TUI (default: github-copilot/claude-sonnet-5)
+pi                              # Interactive TUI (default: openai-codex/gpt-6.3-astra)
 pi --provider anthropic         # Override provider
 pi -p "explain this file"       # Print mode (non-interactive)
 pi --continue                   # Resume last session
@@ -158,7 +159,7 @@ pi list                         # List installed extensions
 /login                          # OAuth for Claude Pro/Max etc.
 /model     or Ctrl+L            # Switch model mid-session
 Ctrl+P                          # Cycle favorite models
-Ctrl+1                          # Sonnet 5 (Copilot, $0) — session default
+Ctrl+1                          # GPT-6.3 Astra (openai-codex, 272K ctx) — session default
 Ctrl+2                          # DeepSeek V4.1 Flash (cheap paid) — alternative default
 Ctrl+3                          # DeepSeek V4 Pro (paid) — special occasions
 Ctrl+4                          # GLM-5.3-Highspeed (z.ai, $0) — strong reasoning
@@ -192,7 +193,7 @@ after `/reload`. Use `/name` when the first prompt is a poor description of the 
 
 | File | Managed by | Purpose |
 |------|-----------|---------|
-| `settings.json` | stow | Default provider/model (github-copilot/claude-sonnet-5), skills, thinking level |
+| `settings.json` | stow | Default provider/model (openai-codex/gpt-6.3-astra), skills, thinking level |
 | `models.json` | stow | Custom provider definitions (kimi-coding subscription, kimi-cn PAYG, deepseek, ollama, google, openrouter, zai) |
 | `auth.json` | **runtime** (gitignored) | API keys and OAuth tokens |
 | `sessions/` | **runtime** (gitignored) | Session JSONL files |

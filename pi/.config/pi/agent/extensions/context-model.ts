@@ -288,10 +288,10 @@ export default function (pi: ExtensionAPI) {
     const rec = recommendModel(profile, cwd);
     lastRecommendation = rec;
 
-    // Notify if recommendation differs from the default (Sonnet 5)
+    // Suggest Flash for simple or familiar projects.
     if (rec.model === "deepseek-flash") {
       ctx.ui.notify(
-        `Simple/familiar project — DeepSeek Flash is a fine cheap pick here (Ctrl+2). Sonnet (Ctrl+1) is free. /context-model for details.`,
+        `Simple/familiar project — DeepSeek Flash is a fine cheap pick here (Ctrl+2). Astra (Ctrl+1) uses the Codex subscription. /context-model for details.`,
         "info"
       );
     }

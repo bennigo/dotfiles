@@ -225,7 +225,7 @@ export default function (pi: ExtensionAPI) {
         lines.push(`| ${m.agent} | ${m.model} | ${costTierFor(m.model)} |`);
       }
       lines.push("");
-      lines.push("Session default: openai-codex/gpt-6.1-sol (Ctrl+1). See /tier for the switching ladder.");
+      lines.push("Session default: openai-codex/gpt-6.3-astra (Ctrl+1). See /tier for the switching ladder.");
       lines.push("");
       lines.push("### Local Models (Ollama)");
       lines.push("| Model | Size | Best For |");
