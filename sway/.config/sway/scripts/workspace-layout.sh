@@ -24,11 +24,12 @@ outputs=$(swaymsg -r -t get_outputs)
 declare -A rules
 case "${1:?Usage: workspace-layout.sh <work|default>}" in
     work)
-        # Left portrait Dell = DP-2, centre HP = HDMI-A-1 (by connector: EDID
-        # serials are duplicated at this desk). Right Dell = the remaining
-        # active output (a DisplayLink DVI-I-*, whose number shifts with cabling).
+        # The HP uses laptop HDMI or DisplayLink. Ignore the disabled copy
+        # in work-dup; the dock's DVI-I-* numbers can change on reconnect.
         left=DP-2
-        centre=HDMI-A-1
+        centre=$(jq -r 'first(.[] | select(.active and .name == "HDMI-A-1") | .name)
+            // first(.[] | select(.active and .serial == "CN421428Y3") | .name)
+            // "HDMI-A-1"' <<<"$outputs")
         right=$(jq -r --arg l "$left" --arg c "$centre" --arg p "$laptop" \
             '.[] | select(.active and .name != $l and .name != $c and .name != $p) | .name' \
             <<<"$outputs" | head -1)

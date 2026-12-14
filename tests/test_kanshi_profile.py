@@ -83,6 +83,20 @@ class UpdateExistingTests(unittest.TestCase):
         # The live layout equals the config, so nothing but whitespace may change.
         self.assertEqual(self.block_text(self.lines, "work-dup"), text)
 
+    def test_work_dock_matches_after_hdmi_unplug_even_if_ports_swap(self):
+        blocks = kp.find_blocks(self.lines)
+        for centre, right in [("DVI-I-2", "DVI-I-1"), ("DVI-I-1", "DVI-I-2")]:
+            outs = [o for o in work_dup_outputs() if o.name != "HDMI-A-1"]
+            hp, dell = outs[-2:]
+            hp.name, dell.name = centre, right
+            # The dock HP is still disabled at matching time.
+            first = next(b for b in blocks if kp.fits(self.lines, b, outs))
+            self.assertEqual(first.name, "work-dock")
+            hp.active, hp.x = True, 1080
+            new, _ = kp.save(self.lines, first.name, outs, "work")
+            self.assertEqual(new, self.lines)
+            self.assertIn("workspace-layout.sh work", self.block_text(new, first.name))
+
     def test_moved_screen_updates_position_only(self):
         outs = work_dup_outputs()
         outs[4].x = 3100
@@ -224,7 +238,9 @@ class CliTests(unittest.TestCase):
             {"KANSHI_CONFIG": str(self.cfg), "XDG_CACHE_HOME": self.tmp.name},
         )
         self.env.start()
-        kp.BACKUP_DIR = Path(self.tmp.name) / "kanshi-profile"
+        self.enterContext(
+            patch.object(kp, "BACKUP_DIR", Path(self.tmp.name) / "kanshi-profile")
+        )
 
     def tearDown(self):
         self.env.stop()

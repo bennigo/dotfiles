@@ -25,12 +25,12 @@ profile laptop {
     exec ~/.config/sway/scripts/workspace-layout.sh default
 }
 
-# Work desk (Dell D6000 dock + laptop HDMI). Identified 2026-11-04 with
+# Work desk (Dell D6000 dock + optional laptop HDMI). Identified 2026-11-04 with
 # swaynag labels — EDID serials are useless here: both Dells report 55C9PM2,
 # and the centre HP shows up twice when its dock cable is plugged in.
 #
 #   ┌──────┐ ┌─ HP centre ─┐ ┌─ Dell right ─┐
-#   │ Dell │ │  HDMI-A-1   │ │ DisplayLink  │
+#   │ Dell │ │ HDMI / dock │ │ DisplayLink  │
 #   │ left │ │   ws 2      │ │ DVI-I-* ws 4 │
 #   │ DP-2 │ └─────────────┘ └──────────────┘
 #   │ ws 5 │ ┌── laptop ───┐
@@ -38,12 +38,12 @@ profile laptop {
 #   └──────┘ └─────────────┘
 #
 # Portrait: monitor turned counter-clockwise (top edge on the left). If the
-# picture is upside down, swap `transform 270` <-> `transform 90` (both profiles).
+# picture is upside down, swap `transform 270` <-> `transform 90` (all work profiles).
 # (kanshi uses the Wayland convention — counter-clockwise — so 270 here, not 90.)
 #
 # Named outputs come first so the wildcard only gets what is left over.
 
-# Duplicate dock cable to the centre HP UNPLUGGED (preferred): 4 outputs.
+# Duplicate dock cable to the centre HP UNPLUGGED: 4 outputs.
 profile work {
     output DP-2 enable transform 270 position 0,0
     output HDMI-A-1 enable position 1080,0
@@ -62,6 +62,16 @@ profile work-dup {
     output HDMI-A-1 enable position 1080,0
     output eDP-1 enable position 1080,1080
     output "HP Inc. HP E24 G4 CN421428Y3" disable
+    output * enable position 3000,0
+    exec ~/.config/sway/scripts/workspace-layout.sh work
+}
+
+# Laptop HDMI unplugged: the HP is unique. Match it before the wildcard
+# so either DisplayLink connector can be the centre screen.
+profile work-dock {
+    output DP-2 enable transform 270 position 0,0
+    output "HP Inc. HP E24 G4 CN421428Y3" enable mode 1920x1080@60Hz position 1080,0
+    output eDP-1 enable position 1080,1080
     output * enable position 3000,0
     exec ~/.config/sway/scripts/workspace-layout.sh work
 }
