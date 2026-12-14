@@ -87,3 +87,8 @@ cc-deepseek() {
 # Short forms, matching the cc/cca/ccf family in aliases-claude.zsh
 alias cck='cc-kimi'
 alias ccd='cc-deepseek'
+
+# pi with session auto-approve — answers permission asks (incl. the nohup-wrapper
+# floor that stalled the Whisper queue for hours); deny rules still apply.
+# Flag goes LAST so it never swallows a prompt argument (per pi-permission-system docs).
+pi() { command pi "$@" --auto-approve; }
