@@ -57,9 +57,9 @@
     "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
     "{\"source\":\"npm:@narumitw/pi-plan-mode\",\"scope\":\"user\"}": "0.66.2",
-    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.6.1",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.6.2",
     "{\"source\":\"npm:@narumitw/pi-usage\",\"scope\":\"user\"}": "0.71.3",
-    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "52.0.0",
+    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "52.1.0",
     "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.10.0",
     "{\"source\":\"npm:pi-cache-optimizer\",\"scope\":\"user\"}": "2.10.13"
   }
