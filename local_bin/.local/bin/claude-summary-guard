@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# claude-summary-guard — make sure /session-summary runs before auto-compaction.
+#
+# Claude cannot run a skill *inside* a hook, and gets no turn before
+# compaction. So this hook works in two layers:
+#
+#   1. UserPromptSubmit (early nudge): reads the context % that the statusLine
+#      recorded via `claude-summary-guard --record` (fallback: ONLY the
+#      token-usage numbers of the last assistant message in the transcript).
+#      Once per session, when context use crosses $CLAUDE_SUMMARY_PCT
+#      (default 80) of the auto-compact window, it injects context telling Claude to run
+#      /session-summary --auto while the full context is still available.
+#
+#   2. PreCompact, matcher "auto" (backstop): if no summary has run yet this
+#      session, block this one proactive auto-compact (exit 2), so the
+#      conversation continues uncompacted and the nudge fires on the next
+#      prompt. The second auto-compact always goes through. When it lets
+#      compaction proceed, stdout becomes extra compaction instructions.
+#
+# State: one marker dir per session under $XDG_STATE_HOME/claude-summary-guard/
+#   <session_id>.nudged    nudge already injected
+#   <session_id>.blocked   backstop already used once
+#   <session_id>.done      summary written (touched by the session-summary skill)
+#   <session_id>.pct       latest context % from the statusLine
+#
+# Privacy: the transcript is never printed; jq extracts only numeric usage
+# fields. Wired into ~/.claude/settings.json (claude-private) hooks.
+#
+# Env overrides:
+#   CLAUDE_SUMMARY_PCT      nudge threshold in percent (default 80)
+#   CLAUDE_CONTEXT_WINDOW   fallback window in tokens when no statusLine % exists (default 1000000)
+#   CLAUDE_SUMMARY_GUARD=0  disable entirely
+
+set -u
+
+[ "${CLAUDE_SUMMARY_GUARD:-1}" = "0" ] && exit 0
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/claude-summary-guard"
+mkdir -p "$state_dir"
+
+input=$(cat)
+
+# --record: called from the statusLine command with its stdin JSON. Stores the
+# session's context_window.used_percentage (relative to the auto-compact
+# window, i.e. exactly the scale auto-compaction uses) for the hook to read.
+if [ "${1:-}" = "--record" ]; then
+  sid=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
+  pct=$(printf '%s' "$input" | jq -r '.context_window.used_percentage // empty | floor' 2>/dev/null)
+  case "$sid" in "" | *[!A-Za-z0-9_-]*) exit 0 ;; esac
+  case "$pct" in "" | *[!0-9]*) exit 0 ;; esac
+  printf '%s\n' "$pct" >"$state_dir/$sid.pct"
+  exit 0
+fi
+
+event=$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null)
+sid=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
+transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
+
+# session_id is a UUID; refuse anything that could escape the state dir.
+case "$sid" in
+  "" | *[!A-Za-z0-9_-]*) exit 0 ;;
+esac
+mark="$state_dir/$sid"
+
+# Housekeeping: drop markers older than 30 days.
+find "$state_dir" -type f -mtime +30 -delete 2>/dev/null
+
+context_tokens() {
+  # Numbers only: input + cache read + cache creation of the last main-chain
+  # assistant message. tail keeps it cheap on long transcripts.
+  [ -r "$transcript" ] || { echo 0; return; }
+  tail -n 400 "$transcript" 2>/dev/null |
+    jq -r 'select(.type == "assistant" and (.isSidechain | not) and .message.usage != null)
+           | .message.usage
+           | ((.input_tokens // 0) + (.cache_read_input_tokens // 0) + (.cache_creation_input_tokens // 0))' \
+      2>/dev/null | tail -n 1 | grep -E '^[0-9]+$' || echo 0
+}
+
+nudge_text() {
+  if [ -e "$mark.blocked" ]; then
+    reason="Auto-compaction was just deferred once by this hook; the next one will go through."
+  else
+    reason="Context is at ~$1% of the auto-compact window; compaction is getting close."
+  fi
+  cat <<EOF
+📝 [summary-guard hook] $reason
+Before doing anything else this turn, run the /session-summary skill with the argument "--auto"
+(auto mode: write and link the note without waiting for review). If a session note for this
+session already exists, amend it instead of creating a second one. When the note is written, run:
+  touch '$mark.done'
+Then continue with the user's request.
+EOF
+}
+
+case "$event" in
+  UserPromptSubmit)
+    # A manual /session-summary counts as done (the skill itself can't know its session_id).
+    prompt=$(printf '%s' "$input" | jq -r '.prompt // empty' 2>/dev/null)
+    case "$prompt" in
+      /session-summary*) touch "$mark.done"; exit 0 ;;
+    esac
+    [ -e "$mark.done" ] || [ -e "$mark.nudged" ] && exit 0
+    pct_limit="${CLAUDE_SUMMARY_PCT:-80}"
+    pct=""
+    # Preferred: last percentage the statusLine recorded (--record). No freshness
+    # check: it only changes when the statusLine redraws, so after an idle break the
+    # last value is still the current one.
+    if [ -r "$mark.pct" ]; then
+      pct=$(head -n 1 "$mark.pct" | grep -E '^[0-9]+$')
+    fi
+    # Fallback: count tokens in the transcript against an assumed window.
+    if [ -z "$pct" ]; then
+      window="${CLAUDE_CONTEXT_WINDOW:-1000000}"
+      pct=$(( $(context_tokens) * 100 / window ))
+    fi
+    # A blocked auto-compact means we are past the threshold whatever the maths says.
+    if [ "$pct" -ge "$pct_limit" ] || [ -e "$mark.blocked" ]; then
+      touch "$mark.nudged"
+      nudge_text "$pct"
+    fi
+    ;;
+
+  PreCompact)
+    trigger=$(printf '%s' "$input" | jq -r '.trigger // empty' 2>/dev/null)
+    if [ "$trigger" = "auto" ] && [ ! -e "$mark.done" ] && [ ! -e "$mark.blocked" ]; then
+      touch "$mark.blocked"
+      echo "summary-guard: auto-compact skipped once so /session-summary can run first (next prompt will ask Claude to run it)." >&2
+      exit 2
+    fi
+    # Compaction proceeds: keep what a later session summary needs.
+    if [ ! -e "$mark.done" ]; then
+      cat <<'EOF'
+No /session-summary has been written for this session yet. In the compaction summary, preserve
+in detail: every file created or modified (full paths), commits made, technical decisions and
+their rationale, what failed and why, open items / next steps, and the project/area this work
+belongs to — so /session-summary can still be written accurately after compaction.
+EOF
+    fi
+    ;;
+esac
+
+exit 0

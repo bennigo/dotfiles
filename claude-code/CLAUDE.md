@@ -124,6 +124,21 @@ echo '{"notification_type":"idle_prompt","message":"Test","title":"Claude Code"}
 - Mako `[urgency=high]` has `default-timeout=0` (infinite) — always use `-t` flag in notify-send
 - The hook runs as a separate process, reaching Mako directly via D-Bus (bypasses Neovim terminal)
 
+## Session-summary guard (before auto-compaction)
+
+Policy: `/session-summary` runs before auto-compaction drops the full context. A hook can't run a skill and
+Claude gets no turn before compaction, so `claude-summary-guard` (local_bin) works in layers:
+
+| Where | What |
+|---|---|
+| `statusLine` → `claude-summary-guard --record` | stores `context_window.used_percentage` (auto-compact scale) per session in `~/.local/state/claude-summary-guard/<sid>.pct` |
+| `UserPromptSubmit` | once per session at ≥80% (`CLAUDE_SUMMARY_PCT`), injects "run `/session-summary --auto`, then `touch <sid>.done`". A typed `/session-summary` also marks done |
+| `PreCompact` (`auto\|manual`) | no summary yet → blocks the **first** auto-compact (exit 2; the conversation continues uncompacted and the next prompt gets the nudge). Every later compact proceeds, with stdout telling the compaction to keep what a summary needs |
+
+`--auto` in the skill: no review step, amends an existing note instead of asking. Disable with `CLAUDE_SUMMARY_GUARD=0`.
+Caveat (docs): if compaction was triggered by a context-limit *error* rather than proactively, blocking makes that request fail;
+the marker means it happens at most once per session.
+
 ## Skills (Shared with Pi)
 
 Skills are stored in `~/.claude/skills/<name>/SKILL.md` — this is the **shared source of truth**

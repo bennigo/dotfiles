@@ -82,6 +82,7 @@
 | Script | Purpose |
 |--------|---------|
 | `claude-notify` | Forward Claude Code notification hooks to Mako via notify-send |
+| `claude-summary-guard` | Hooks (UserPromptSubmit, PreCompact) + `--record` from the statusLine: nudges `/session-summary --auto` at ~80% context, blocks the first auto-compact once if no summary was written. See `claude-code/CLAUDE.md` |
 | `herdr-tab-namer` | `herdr-tab-namer.service` (socket `events.subscribe`): keeps every tab label `"<position>. <name>"`. Position = what `prefix+1..9` reaches — **not** herdr's `tab.number`, a stable id never reused after close/move. Name = yours if you renamed the tab, else automatic (agent → `claude·<conversation title>` (Claude Code sets the terminal title to the topic) or `pi·<topic>` (pi extension `tab-title.ts`: session `/name`, else first prompt), cut at 34 chars; else foreground program; idle shell → cwd basename or `zsh`). Rename a tab to nothing/a number to give it back to auto-naming. `--once` (`prefix+alt+n`), `--dry-run`. Replaced `herdr-renumber-tabs` (2026-12-08), which used `tab.number` and so mislabelled tabs. `herdr-remote-control` / `herdr-harpoon` match labels without the prefix |
 | `herdr-ws-sort` | `prefix+alt+s`: move the 9 most-recently-used workspaces (`~/.cache/herdr/ws-history`) into slots 1–9 for `prefix+shift+1..9`, keeping their relative order. On demand only. `--dry-run`, `-n N` |
 | `herdr-ws-template` | Called by `herdr-sessionx` for every new workspace: tabs `claude` / `pi` (typed at the prompt, not started) / `zsh`. `HERDR_WS_TEMPLATE=0` skips it |
