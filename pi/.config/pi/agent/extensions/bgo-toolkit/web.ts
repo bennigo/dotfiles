@@ -5,11 +5,11 @@
  * Wraps Brave Search API for web search and provides content fetching.
  * Replaces Brave MCP + fetch MCP from ~/.mcp.json.
  *
- * Credentials: reads BRAVE_API_KEY from environment (set via pass).
+ * Credentials: reads BRAVE_API_KEY, else tokens/brave_api from pass (once per process).
  * Never logs or exposes the API key in tool arguments or output.
  */
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -20,8 +20,21 @@ const MAX_RESULTS = 10;
 const MAX_FETCH_SIZE = 30000; // 30KB max per page
 const FETCH_TIMEOUT_MS = 15000;
 
+let cachedKey = process.env.BRAVE_API_KEY || "";
+
 function getApiKey(): string {
-  return process.env.BRAVE_API_KEY || "";
+  if (!cachedKey) {
+    try {
+      cachedKey = execFileSync("pass", ["show", "tokens/brave_api"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 30000,
+      }).split("\n")[0];
+    } catch {
+      // Store locked or entry missing: stay empty and retry on the next search.
+    }
+  }
+  return cachedKey;
 }
 
 // ── Brave Search ───────────────────────────────────────────────────
@@ -45,7 +58,7 @@ interface BraveSearchResponse {
 async function braveSearch(query: string, count: number = MAX_RESULTS): Promise<BraveSearchResponse> {
   const apiKey = getApiKey();
   if (!apiKey) {
-    return { error: { detail: "BRAVE_API_KEY not set. Run: pass show tokens/brave_api" } };
+    return { error: { detail: "No Brave key: could not read tokens/brave_api from pass (store locked?)" } };
   }
 
   const params = new URLSearchParams({

@@ -15,7 +15,7 @@
       "name": "Kimi Code (subscription)",
       "type": "openai-compat",
       "base_url": "https://api.kimi.com/coding/v1/",
-      "api_key": "$KIMI_CODE_API_KEY",
+      "api_key": "$(pass show tokens/kimi_code_api_key | head -1)",
       "models": [
         {
           "id": "k3-256k",
@@ -35,7 +35,7 @@
       "name": "DeepSeek",
       "type": "openai-compat",
       "base_url": "https://api.deepseek.com/v1",
-      "api_key": "$DEEPSEEK_API_KEY",
+      "api_key": "$(pass show tokens/deepseek_api_key | head -1)",
       "models": [
         {
           "id": "deepseek-v4-pro",
@@ -112,7 +112,7 @@
       "command": "npx",
       "args": ["-y", "@brave/brave-search-mcp-server"],
       "env": {
-        "BRAVE_API_KEY": "${BRAVE_API_KEY}"
+        "BRAVE_API_KEY": "$(pass show tokens/brave_api | head -1)"
       }
     },
     "firecrawl": {
@@ -120,7 +120,7 @@
       "command": "npx",
       "args": ["-y", "firecrawl-mcp@3.30.0"],
       "env": {
-        "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}"
+        "FIRECRAWL_API_KEY": "$(pass show tokens/firecrawl_api_key | head -1)"
       }
     },
     "postgres-local": {

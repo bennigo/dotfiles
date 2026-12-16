@@ -143,9 +143,21 @@ def system_prompt(src: str, dst: str) -> str:
             "speech synthesizer, so write it as natural prose.")
 
 
+def anthropic_key() -> str:
+    """ANTHROPIC_API_KEY, else pass. Raises when neither works, so the caller falls back to ollama."""
+    key = os.environ.get("ANTHROPIC_API_KEY")
+    if not key:
+        out = subprocess.run(["pass", "show", "tokens/anthropic_api_key"],
+                             capture_output=True, text=True, timeout=60)
+        key = out.stdout.partition("\n")[0]
+    if not key:
+        raise RuntimeError("no Anthropic key in pass")
+    return key
+
+
 def translate_cloud(text: str, src: str, dst: str) -> str:
     import anthropic
-    client = anthropic.Anthropic(timeout=45.0, max_retries=1)
+    client = anthropic.Anthropic(api_key=anthropic_key(), timeout=45.0, max_retries=1)
     msg = client.messages.create(
         model=CLOUD_MODEL, max_tokens=16000,
         output_config={"effort": "low"},

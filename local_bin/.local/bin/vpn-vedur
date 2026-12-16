@@ -30,8 +30,11 @@ printf 'Password injected automatically — type the 6-digit code from MS Authen
 
 VPNPASS="$_pass" VPNUSER="$_user" VPNHOST="$VPN_HOST" \
   expect -c '
-    spawn sudo openconnect --protocol=anyconnect \
-      --user=$env(VPNUSER) $env(VPNHOST)
+    # sudo-rs also prompts with "Password:". Let the user answer sudo by hand, and
+    # only start sending the VPN password once the marker shows sudo is done.
+    spawn sudo sh -c {echo VPN-READY; exec openconnect --protocol=anyconnect --user="$1" "$2"} \
+      sh $env(VPNUSER) $env(VPNHOST)
+    interact -o "VPN-READY" return
     expect "Password:" { send "$env(VPNPASS)\r" }
     interact
   '

@@ -54,11 +54,13 @@
     append: yes
   tags: ["base", "user"]
 
-- name: Configure passwordless sudo for target user
-  lineinfile:
-    path: /etc/sudoers.d/{{ target_user }}
-    line: "{{ target_user }} ALL=(ALL:ALL) NOPASSWD: ALL"
-    create: yes
+# Replaces the whole file, so an older blanket NOPASSWD: ALL line is removed too.
+# Everything else needs the sudo group + a password (ansible.cfg already asks for it).
+- name: Allow passwordless sudo only for the YoloBox USB reset (mtp-automount)
+  copy:
+    dest: /etc/sudoers.d/{{ target_user }}
+    content: |
+      {{ target_user }} ALL=(root) NOPASSWD: /usr/bin/usbreset 18d1\:4ee1
     mode: '0440'
     validate: 'visudo -cf %s'
   tags: ["base", "sudo"]

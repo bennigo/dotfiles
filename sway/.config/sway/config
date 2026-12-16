@@ -76,6 +76,9 @@ exec_always swaybg -i $wallpaper -m fill
 exec /usr/bin/lxqt-policykit-agent &
 exec udiskie --smart-tray --notify
 exec clipse -listen  # run the background listener on startup
+# Ask for the GPG passphrase once after login, so backup-claude-sessions can read its
+# restic password later (cached 8 h). Nothing is kept in the environment.
+exec sh -c 'sleep 3; pass show restic/ai-sessions >/dev/null 2>&1'
 exec $term
 
 #

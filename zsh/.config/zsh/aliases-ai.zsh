@@ -8,8 +8,8 @@
 # Notes:
 #   - One backend is bound per PROCESS (env-at-launch), so these are wrappers,
 #     not in-session switches. Quit and relaunch to change provider.
-#   - Keys come from ~/.config/zsh/.zshenv (KIMI_API_KEY, DEEPSEEK_API_KEY);
-#     never inline a key here — sessions get exported/shared.
+#   - Each wrapper reads its one key from `pass` at launch; never inline a key
+#     here — sessions get exported/shared.
 #   - Claude Code selects models by TIER (opus/sonnet/haiku) + subagent model,
 #     not a single ANTHROPIC_MODEL. We pin every tier so no request silently
 #     falls back to Anthropic's servers.
@@ -23,20 +23,23 @@
 #   - Providers rename models often; if a model 404s, re-check
 #     kimi.com/code/docs and api-docs.deepseek.com.
 
+# First line of a pass entry, or nothing (locked store, missing entry).
+_pass_key() { pass show "$1" 2>/dev/null | head -1; }
+
 # --- Kimi Code SUBSCRIPTION (Moderato) — default ------------------------
 # Key: KIMI_CODE_API_KEY, created at https://www.kimi.com/code/console.
 # Models: k3-256k (Moderato, 256k ctx) | k3 (full 1M ctx, ~2x quota).
 # Override the model with CC_KIMI_MODEL.
 cc-kimi() {
-  if [ -z "$KIMI_CODE_API_KEY" ]; then
-    echo "cc-kimi: KIMI_CODE_API_KEY is not set." >&2
+  local key="${KIMI_CODE_API_KEY:-$(_pass_key tokens/kimi_code_api_key)}"
+  if [ -z "$key" ]; then
+    echo "cc-kimi: no key in pass (tokens/kimi_code_api_key)." >&2
     echo "         Create a subscription key at https://www.kimi.com/code/console" >&2
-    echo "         and add it (like KIMI_API_KEY) in ~/.config/zsh/.zshenv" >&2
     return 1
   fi
   local model="${CC_KIMI_MODEL:-k3-256k}"
   ANTHROPIC_BASE_URL="https://api.kimi.com/coding" \
-  ANTHROPIC_AUTH_TOKEN="$KIMI_CODE_API_KEY" \
+  ANTHROPIC_AUTH_TOKEN="$key" \
   ANTHROPIC_MODEL="$model" \
   ANTHROPIC_DEFAULT_OPUS_MODEL="$model" \
   ANTHROPIC_DEFAULT_SONNET_MODEL="$model" \
@@ -46,15 +49,16 @@ cc-kimi() {
 }
 
 # --- Kimi pay-as-you-go API (metered) — fallback ------------------------
-# Uses KIMI_API_KEY on the global platform. Only useful with PAYG balance.
+# Uses tokens/kimi_api_key on the global platform. Only useful with PAYG balance.
 cc-kimi-api() {
-  if [ -z "$KIMI_API_KEY" ]; then
-    echo "cc-kimi-api: KIMI_API_KEY is not set (see ~/.config/zsh/.zshenv)" >&2
+  local key="${KIMI_API_KEY:-$(_pass_key tokens/kimi_api_key)}"
+  if [ -z "$key" ]; then
+    echo "cc-kimi-api: no key in pass (tokens/kimi_api_key)" >&2
     return 1
   fi
   local model="${CC_KIMI_MODEL:-kimi-k3}"
   ANTHROPIC_BASE_URL="https://api.moonshot.ai/anthropic" \
-  ANTHROPIC_AUTH_TOKEN="$KIMI_API_KEY" \
+  ANTHROPIC_AUTH_TOKEN="$key" \
   ANTHROPIC_MODEL="$model" \
   ANTHROPIC_DEFAULT_OPUS_MODEL="$model" \
   ANTHROPIC_DEFAULT_SONNET_MODEL="$model" \
@@ -67,14 +71,15 @@ cc-kimi-api() {
 # Two tiers: deepseek-v4-pro (opus/sonnet) | deepseek-v4-flash (haiku/subagents).
 # Override with CC_DEEPSEEK_PRO_MODEL / CC_DEEPSEEK_FLASH_MODEL.
 cc-deepseek() {
-  if [ -z "$DEEPSEEK_API_KEY" ]; then
-    echo "cc-deepseek: DEEPSEEK_API_KEY is not set (see ~/.config/zsh/.zshenv)" >&2
+  local key="${DEEPSEEK_API_KEY:-$(_pass_key tokens/deepseek_api_key)}"
+  if [ -z "$key" ]; then
+    echo "cc-deepseek: no key in pass (tokens/deepseek_api_key)" >&2
     return 1
   fi
   local pro="${CC_DEEPSEEK_PRO_MODEL:-deepseek-v4-pro}"
   local flash="${CC_DEEPSEEK_FLASH_MODEL:-deepseek-v4-flash}"
   ANTHROPIC_BASE_URL="https://api.deepseek.com/anthropic" \
-  ANTHROPIC_AUTH_TOKEN="$DEEPSEEK_API_KEY" \
+  ANTHROPIC_AUTH_TOKEN="$key" \
   ANTHROPIC_MODEL="$pro" \
   ANTHROPIC_DEFAULT_OPUS_MODEL="$pro" \
   ANTHROPIC_DEFAULT_SONNET_MODEL="$pro" \

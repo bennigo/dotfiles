@@ -1,7 +1,7 @@
 #!/bin/bash
 # MTP Device Automounter
 # Handles MTP devices (like YoloBox) that can't use standard udisks2 automounting
-# Creates convenient symlinks in /media/$USER/
+# Creates convenient symlinks in ~/mnt/
 
 set -euo pipefail
 
@@ -24,7 +24,7 @@ declare -A MTP_SEARCH_PATTERNS=(
     # ["Samsung-Phone"]="Samsung|Galaxy"
 )
 
-MOUNT_BASE="/media/${USER}"
+MOUNT_BASE="${HOME}/mnt"
 GVFS_BASE="/run/user/$(id -u)/gvfs"
 LOG_TAG="mtp-automount"
 
@@ -104,7 +104,7 @@ mount_mtp_device() {
             local usb_id
             usb_id=$(get_usb_id_for_device "$friendly_name")
             if [[ -n "$usb_id" ]] && command -v usbreset &>/dev/null; then
-                sudo usbreset "$usb_id" 2>/dev/null || true
+                sudo -n /usr/bin/usbreset "$usb_id" 2>/dev/null || true
                 sleep 3
                 # Refresh the URI as device number may change
                 mtp_uri=$(find_mtp_uri "$friendly_name")
@@ -139,14 +139,14 @@ mount_mtp_device() {
     fi
 
     # Create symlink
-    sudo mkdir -p "$MOUNT_BASE"
+    mkdir -p "$MOUNT_BASE"
     if [[ -L "$mount_point" ]]; then
-        sudo rm "$mount_point"
+        rm "$mount_point"
     elif [[ -d "$mount_point" ]]; then
-        sudo rmdir "$mount_point" 2>/dev/null || true
+        rmdir "$mount_point" 2>/dev/null || true
     fi
 
-    sudo ln -s "$gvfs_path" "$mount_point"
+    ln -s "$gvfs_path" "$mount_point"
     log "✓ $friendly_name mounted at $mount_point"
 
     # Send desktop notification if available
@@ -171,7 +171,7 @@ unmount_mtp_device() {
 
     # Remove symlink
     if [[ -L "$mount_point" ]]; then
-        sudo rm "$mount_point"
+        rm "$mount_point"
         log "✓ $friendly_name unmounted"
     fi
 

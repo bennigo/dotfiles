@@ -16,7 +16,7 @@ zsh/.config/zsh/
 ├── hooks-sync.zsh    # Sync-related shell hooks
 ├── history.zsh       # Shell history config (sourced LAST in .zshrc; re-applied via reload-history)
 ├── .zshenv           # Minimal env init (has stow conflict — use stow -R --ignore='\.zshenv' zsh)
-├── api-keys.sh       # Decrypts API keys from `pass` ONCE (sourced by ~/.profile at login; ~/.zshenv only fallback-sources it)
+├── api-keys.sh       # Inventory + manual loader for API keys; NOT sourced at login (each tool reads its own key from pass)
 ```
 
 ## Plugin Manager (Zap)

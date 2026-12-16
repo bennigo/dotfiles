@@ -22,9 +22,5 @@ if [[ ! "$PATH" == */.local/share/fzf/bin* ]]; then
     [ -d "$HOME/.local/share/fzf/bin" ] && export PATH="${PATH:+${PATH}:}$HOME/.local/share/fzf/bin"
 fi
 
-# API keys from pass — loaded ONCE at login via ~/.profile (see api-keys.sh),
-# then inherited by every shell. Fallback-loaded here only when absent (SSH/
-# tty, or if the login-time decryption failed before gpg-agent was unlocked).
-# Kept out of .zshenv's per-shell path because the ~11 gpg decryptions added
-# ~3s to every prompt (and far more at boot while the GPG key was locked).
-. "$HOME/.config/zsh/api-keys.sh"
+# API keys are NOT loaded here: each tool reads its own key from pass.
+# To load them all into one shell by hand: . ~/.config/zsh/api-keys.sh

@@ -1,13 +1,9 @@
 # api-keys.sh — decrypt API keys from `pass` into the environment, once.
 #
-# Sourced by ~/.profile at login so the whole session (sway → every shell)
-# inherits them, and fallback-sourced by ~/.zshenv for contexts that don't
-# read ~/.profile (SSH/tty), or if the login-time decryption failed.
-#
-# Why not inline in ~/.zshenv? .zshenv runs for EVERY zsh instance
-# (interactive shells, scripts, every subshell). The ~11 `pass show` calls
-# here — one gpg decryption each, ~0.3s — added ~3s to EVERY prompt, and
-# much more at boot while gpg-agent warmed up / the key was locked.
+# NOT sourced at login any more (2026-12): keys in the session environment were
+# readable by every process. Each tool now reads its own key from pass. This
+# file is the inventory, and a manual loader for one shell:
+#   . ~/.config/zsh/api-keys.sh
 #
 # Guard: skip when the keys are already present (inherited from the session,
 # or loaded by an ancestor shell). If a previous load produced empty values

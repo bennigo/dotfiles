@@ -136,7 +136,7 @@ handle_selection() {
         "📱 Mount MTP:"*)
             notify-send "Mounting MTP Device" "Please wait..."
             if ~/.local/bin/mtp-automount mount 2>&1; then
-                notify-send "✓ MTP Mounted" "Device available in /media/$USER/"
+                notify-send "✓ MTP Mounted" "Device available in ~/mnt/"
             else
                 notify-send "✗ MTP Mount Failed" "Try unplugging and reconnecting"
             fi

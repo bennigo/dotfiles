@@ -42,7 +42,7 @@ servers:
     command: npx
     args: [-y, firecrawl-mcp@3.30.0]
     env: [FIRECRAWL_API_KEY]
-    targets: {pi: {}}
+    targets: {pi: {env: {FIRECRAWL_API_KEY: "!pass show tokens/firecrawl_api_key | head -1"}}}   # a pass command, not a token
 
   # ── vault trio (D-007): Claude Code (.mcp.json) AND Pi (.pi/mcp.json), vault project scope (H-026) ──
   # Names in both harnesses use [a-z0-9_] (D-023): Pi maps '-' to '_' in tool names, CC keeps '-'.

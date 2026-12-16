@@ -3,7 +3,9 @@
     "fetchContent": "web_fetch"
   },
   "firecrawlBaseUrl": "https://api.firecrawl.dev",
-  "firecrawlApiKey": "$FIRECRAWL_API_KEY",
+  "firecrawlApiKey": "!pass show tokens/firecrawl_api_key | head -1",
+  "braveApiKey": "!pass show tokens/brave_api | head -1",
+  "deepseekApiKey": "!pass show tokens/deepseek_api_key | head -1",
   "firecrawlFreshScrape": true,
   "fetchRouting": {
     "providers": [

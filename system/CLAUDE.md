@@ -529,7 +529,7 @@ sudo systemctl restart udevmon
 
 ## MTP Device Automounting
 
-Automatic mounting of MTP devices (Android-based devices like YoloBox) to `/media/$USER/`.
+Automatic mounting of MTP devices (Android-based devices like YoloBox) to `~/mnt/`.
 
 ### Components
 - `~/.local/bin/mtp-automount` — Main automount script

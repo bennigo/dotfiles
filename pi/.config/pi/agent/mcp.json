@@ -21,7 +21,7 @@
         "firecrawl-mcp@3.30.0"
       ],
       "env": {
-        "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}"
+        "FIRECRAWL_API_KEY": "!pass show tokens/firecrawl_api_key | head -1"
       },
       "exposure": "deferred",
       "description": "Firecrawl web scrape/search/crawl/extract"

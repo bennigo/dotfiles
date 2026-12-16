@@ -33,11 +33,11 @@ PartOf=graphical-session.target
 # MUST run through a login shell.
 #
 # `systemctl --user` starts with a bare environment — PATH is only
-# /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/snap/bin, with no API keys
-# (sway does not import-environment into systemd --user here). Paths and keys
-# come from ~/.zshenv, which adds ~/.local/bin, cargo/npm, and sources
-# ~/.config/zsh/api-keys.sh. Without this the server starts, but every restored
-# claude/pi pane comes back without its binary on PATH or its credentials.
+# /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/snap/bin
+# (sway does not import-environment into systemd --user here). Paths
+# come from ~/.zshenv, which adds ~/.local/bin and cargo/npm. Without this the
+# server starts, but every restored claude/pi pane comes back without its binary
+# on PATH. API keys are not in the environment: each tool reads its own from pass.
 Type=simple
 ExecStart=/bin/zsh -lc 'exec %h/.local/bin/herdr server'
 
