@@ -23,6 +23,11 @@ PartOf=graphical-session.target
 Type=simple
 WorkingDirectory=/%I
 
+# Remote sessions must not reach the login keyring's SSH agent. The socket is in
+# the user-manager environment (gcr-ssh-agent), so every unit inherits it unless
+# it is unset here. Running instances only pick this up after a restart.
+UnsetEnvironment=SSH_AUTH_SOCK
+
 # Login shell for PATH (uv, npm-global, ~/.local/bin) — same reason as herdr.service.
 #
 # `unset ANTHROPIC_API_KEY`: ~/.zshenv exports it for other tools, but Remote

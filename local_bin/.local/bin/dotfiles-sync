@@ -229,8 +229,20 @@ sync_password_store() {
 
     # Pull latest changes first
     log_info "Pulling latest password-store changes..."
-    if ! git pull --rebase --autostash 2>&1 | grep -v "Already up to date"; then
-        log_warning "Pull had minor issues (likely up to date)"
+    # Merge only, never --rebase/--autostash (same rule and reason as
+    # sync_bgovault below). On a paused operation this RETURNS instead of just
+    # skipping the pull: the code below runs `git add . && git commit`, which
+    # would commit into the half-finished operation.
+    local paused="" m
+    for m in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD; do
+        [[ -e ".git/$m" ]] && paused="$m" && break
+    done
+    if [[ -n "$paused" ]]; then
+        log_error "password-store has a paused git operation ($paused) - skipping sync"
+        return 1
+    elif ! git pull --no-rebase; then
+        log_error "password-store merge failed (resolve manually) - skipping commit/push"
+        return 1
     fi
 
     # Check if there are any local changes

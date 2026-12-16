@@ -29,11 +29,12 @@ PATHS=(
 )
 
 echo "[$(date -Iseconds)] backing up session transcripts to $RESTIC_REPOSITORY"
-restic backup --tag sessions "${PATHS[@]}"
+restic backup --retry-lock 15m --tag sessions "${PATHS[@]}"
 
 # Retention: 30 daily, 12 weekly, 12 monthly snapshots, prune the rest
 echo "[$(date -Iseconds)] applying retention policy"
 restic forget \
+    --retry-lock 15m \
     --keep-daily 30 \
     --keep-weekly 12 \
     --keep-monthly 12 \

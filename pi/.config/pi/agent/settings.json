@@ -42,7 +42,7 @@
   "defaultThinkingLevel": "high",
   "theme": "dark",
   "tuiMode": "regular",
-  "hideThinkingBlock": true,
+  "hideThinkingBlock": false,
   "editorPaddingX": 0,
   "terminal": {
     "showTerminalProgress": true

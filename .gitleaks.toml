@@ -1,0 +1,13 @@
+title = "dotfiles"
+
+[extend]
+useDefault = true
+
+# git-crypt files. gitleaks reads them decrypted through git's textconv, so they
+# would block every commit that refreshes a token. gitleaks-staged checks instead
+# that the staged content really is encrypted.
+[allowlist]
+paths = [
+  '''^rclone/\.config/rclone/rclone\.conf$''',
+  '''^ssh/\.ssh/config$''',
+]
