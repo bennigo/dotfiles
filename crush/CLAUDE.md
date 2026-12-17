@@ -10,7 +10,7 @@ Installed via npm (`@charmland/crush`), config deployed via stow.
 | Provider | Type | Models |
 |----------|------|--------|
 | GitHub Copilot | OAuth (built-in) | Claude Sonnet 4.6 (large default), Gemini 2.5 Pro (small default), + 20 more |
-| Kimi Code (subscription) | `openai-compat` | K3 256K (`k3-256k`), K3 1M (`k3`) — `api.kimi.com/coding`, `$KIMI_CODE_API_KEY` |
+| Kimi Code (subscription) | `openai-compat` | K3.1 Pro 256K (`k3.1-pro`), K2.8 1M (`kimi-for-coding`) — `api.kimi.com/coding`, `pass tokens/kimi_code_api_key` |
 | DeepSeek | `openai-compat` | DeepSeek V3 (64K ctx), DeepSeek R1 (64K ctx) |
 | Ollama (local) | `openai-compat` | qwen3.5 (default), qwen2.5-coder:7b, deepseek-r1:8b, qwen3:8b, deepseek-coder-v2:16b, llama3.2:3b, llama3.1:8b |
 

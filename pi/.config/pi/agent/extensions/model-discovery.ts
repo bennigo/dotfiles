@@ -61,7 +61,7 @@ const AGENT_MODELS: AgentModelMap[] = [
   // Do not hand-edit: run the script instead, or drift returns silently.
   { agent: "architect", model: "openai-codex/gpt-6.1-sol" },
   { agent: "auditor", model: "openai-codex/gpt-6-astra" },
-  { agent: "db-analyst", model: "kimi-coding/k3-256k" },
+  { agent: "db-analyst", model: "kimi-coding/k3.1-pro" },
   { agent: "deep-scout", model: "zai-coding-cn/glm-5.3" },
   { agent: "docs-writer", model: "zai-coding-cn/glm-5.3" },
   { agent: "enricher", model: "deepseek/deepseek-v4-pro" },

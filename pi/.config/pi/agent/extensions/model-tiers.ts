@@ -5,7 +5,7 @@
  *
  *   Tier  Key     Model                            Cost
  *   ----  ------  -------------------------------  --------------------------
- *   free  Ctrl+5  kimi-coding/k3 (1M)              $0 (Kimi subscription)
+ *   free  Ctrl+5  kimi-coding/kimi-for-coding (1M) $0 (Kimi subscription)
  *   std   Ctrl+1  openai-codex/gpt-6.3-astra       $0 (OpenAI company sub) ← session default
  *   deep  Ctrl+4  zai-coding-cn/glm-5.3-flash      $0 (GLM Coding Plan)
  *   flash Ctrl+2  deepseek/deepseek-flash          ~$0.30/$1.20 per M tok (cheap paid)
@@ -54,7 +54,7 @@
  *   /pro     → DeepSeek V4 Pro       (special occasions)
  *   /deep    → GLM-5.3-Highspeed     (free strong reasoning, 1M ctx)
  *   /glm     → GLM-5.3               (paid flagship GLM, Ctrl+6)
- *   /free    → Kimi K3 (1M)          (free subscription, biggest context)
+ *   /free    → Kimi K2.8 (1M)        (free subscription, biggest context)
  *   /codex   → GPT-6.1 Sol (Codex)   (ChatGPT work seat, Ctrl+7)
  *   /std     → GPT-6.3 Astra         (back to default)
  *   /local   → Llama 3.1 8B          (on-device)
@@ -142,8 +142,8 @@ const TIERS: Tier[] = [
     key: "free",
     shortcut: "ctrl+5",
     provider: "kimi-coding",
-    id: "k3",
-    label: "Kimi K3 (1M)",
+    id: "kimi-for-coding", // k3.1-pro is capped at 256K on Moderato; this one has 1M
+    label: "Kimi K2.8 (1M)",
     cost: "$0 (Kimi sub)",
     paid: false,
     blurb: "Free largest-context — research, scouting, many-file analysis",
@@ -364,7 +364,7 @@ export default function (pi: ExtensionAPI) {
       }
       lines.push("");
       lines.push(
-        "Rule of thumb: Astra (Ctrl+1) by default · Flash (Ctrl+2) for volume · GLM-5.3-HS (Ctrl+4) for hard · Kimi K3 (Ctrl+5) for huge context · Sol (Ctrl+7) for 500K context · Pro (Ctrl+3) only when you specifically want DeepSeek's best."
+        "Rule of thumb: Astra (Ctrl+1) by default · Flash (Ctrl+2) for volume · GLM-5.3-HS (Ctrl+4) for hard · Kimi K2.8 (Ctrl+5) for huge context · Sol (Ctrl+7) for 500K context · Pro (Ctrl+3) only when you specifically want DeepSeek's best."
       );
       ctx.ui.notify(lines.join("\n"), "info");
     },

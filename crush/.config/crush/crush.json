@@ -18,14 +18,14 @@
       "api_key": "$(pass show tokens/kimi_code_api_key | head -1)",
       "models": [
         {
-          "id": "k3-256k",
-          "name": "Kimi K3 (256K, Moderato)",
+          "id": "k3.1-pro",
+          "name": "Kimi K3.1 Pro (256K, Moderato)",
           "context_window": 256000,
           "default_max_tokens": 16384
         },
         {
-          "id": "k3",
-          "name": "Kimi K3 (1M, ~2x quota)",
+          "id": "kimi-for-coding",
+          "name": "Kimi K2.8 Preview (1M)",
           "context_window": 1000000,
           "default_max_tokens": 16384
         }

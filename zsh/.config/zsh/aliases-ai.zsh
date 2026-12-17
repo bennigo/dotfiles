@@ -17,7 +17,7 @@
 # Verified against provider docs + live auth test 2026-08-02:
 #   - Kimi has TWO separate billing systems with different keys/endpoints:
 #       * Subscription (Moderato/Allegretto/...): api.kimi.com/coding, key from
-#         kimi.com/code/console, models k3-256k / k3. THIS IS THE PAID PLAN.
+#         kimi.com/code/console, models k3.1-pro / kimi-for-coding. THIS IS THE PAID PLAN.
 #       * Pay-as-you-go API: api.moonshot.ai/anthropic, key KIMI_API_KEY,
 #         model kimi-k3 — metered, currently no balance (429). See cc-kimi-api.
 #   - Providers rename models often; if a model 404s, re-check
@@ -28,8 +28,8 @@ _pass_key() { pass show "$1" 2>/dev/null | head -1; }
 
 # --- Kimi Code SUBSCRIPTION (Moderato) — default ------------------------
 # Key: KIMI_CODE_API_KEY, created at https://www.kimi.com/code/console.
-# Models: k3-256k (Moderato, 256k ctx) | k3 (full 1M ctx, ~2x quota).
-# Override the model with CC_KIMI_MODEL.
+# Model: k3.1-pro (256k ctx on Moderato). Its own default effort is max, which eats quota,
+# so effort is set to high. Override with CC_KIMI_MODEL / CLAUDE_CODE_EFFORT_LEVEL.
 cc-kimi() {
   local key="${KIMI_CODE_API_KEY:-$(_pass_key tokens/kimi_code_api_key)}"
   if [ -z "$key" ]; then
@@ -37,14 +37,18 @@ cc-kimi() {
     echo "         Create a subscription key at https://www.kimi.com/code/console" >&2
     return 1
   fi
-  local model="${CC_KIMI_MODEL:-k3-256k}"
+  local model="${CC_KIMI_MODEL:-k3.1-pro}"
   ANTHROPIC_BASE_URL="https://api.kimi.com/coding" \
   ANTHROPIC_AUTH_TOKEN="$key" \
   ANTHROPIC_MODEL="$model" \
+  ANTHROPIC_DEFAULT_FABLE_MODEL="$model" \
   ANTHROPIC_DEFAULT_OPUS_MODEL="$model" \
   ANTHROPIC_DEFAULT_SONNET_MODEL="$model" \
   ANTHROPIC_DEFAULT_HAIKU_MODEL="$model" \
   CLAUDE_CODE_SUBAGENT_MODEL="$model" \
+  CLAUDE_CODE_EFFORT_LEVEL="${CLAUDE_CODE_EFFORT_LEVEL:-high}" \
+  CLAUDE_CODE_AUTO_COMPACT_WINDOW=262144 \
+  CLAUDE_CODE_MAX_CONTEXT_TOKENS=262144 \
     claude "$@"
 }
 

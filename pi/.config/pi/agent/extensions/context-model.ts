@@ -13,7 +13,7 @@
  *   Copilot Sonnet/Opus are subscription-based (no per-token cost to you)
  *   DeepSeek Flash is per-token but very cheap (~$0.30/$1.20 per M) — sanctioned
  *     alternative default for familiar codebases and high-volume work
- *   The agent system routes heavy subagent work to free tiers (Kimi K3, Copilot)
+ *   The agent system routes heavy subagent work to free tiers (GLM, Codex, Kimi)
  *
  * So for direct chat sessions where YOU are talking to the model:
  *   - Sonnet is the safe default (already paid for)

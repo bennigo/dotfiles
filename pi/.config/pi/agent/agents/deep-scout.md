@@ -1,6 +1,6 @@
 ---
 name: deep-scout
-description: Thorough multi-file codebase analysis with 256K context window. Maps complex architectures, traces cross-cutting concerns, surfaces subtle patterns across many files. For projects with 50+ files or deep dependency chains. Uses Kimi K3 (subscription — $0 marginal).
+description: Thorough multi-file codebase analysis with 1M context window. Maps complex architectures, traces cross-cutting concerns, surfaces subtle patterns across many files. For projects with 50+ files or deep dependency chains. Uses GLM-5.3 (subscription — $0 marginal).
 tools: read, grep, find, ls, bash
 model: zai-coding-cn/glm-5.3
 ---
