@@ -99,9 +99,6 @@ if [ "$MODE" = list ]; then
         IFS='|' read -r n v p _ <<<"$row"
         printf '%-22s %-38s %s\n' "$n" "$v" "$p"
     done
-    echo
-    echo "not auto-verifiable (needs an interactive OAuth flow):"
-    echo "  google_mcp_claude_client_id / _secret  -> re-auth the Google Workspace MCP"
     exit 0
 fi
 
@@ -137,62 +134,6 @@ for row in "${KEYS[@]}"; do
     printf '%-22s %-8s %-8s %s\n' "$name" "$fp" "$code" "$note"
     unset value
 done
-
-# ── Google OAuth client secret ──────────────────────────────────────────────
-# A two-part credential and a different kind of probe. client_id is public; the
-# secret is only ever used in a token exchange, so there is no Bearer endpoint
-# to test. Instead, exchange a DELIBERATELY BOGUS refresh token:
-#
-#   invalid_client -> the client credentials were REJECTED (secret wrong, or the
-#                     old secret was disabled before the new one was saved)
-#   invalid_grant  -> the client credentials were ACCEPTED and only the bogus
-#                     token was refused  ==  this is a PASS
-#
-# Nothing is revoked or mutated by this probe. The secret is piped into curl via
-# --data-binary @- rather than passed as an argument, so it never shows up in `ps`.
-verify_google() {
-    local cid csec fp body err code note oldfp
-    cid=$(pass show tokens/google_mcp_claude_client_id 2>/dev/null | head -1 || true)
-    csec=$(pass show tokens/google_mcp_claude_client_secret 2>/dev/null | head -1 || true)
-    if [ -z "$cid" ] || [ -z "$csec" ]; then
-        printf '%-22s %-8s %-8s %s\n' google_mcp_claude_client_secret "-" "MISSING" "client_id or client_secret absent from pass"
-        return
-    fi
-    fp=$(printf '%s' "$csec" | fingerprint)
-
-    body=$(printf 'client_id=%s&client_secret=%s&grant_type=refresh_token&refresh_token=api-keys-verify-probe' \
-                "$cid" "$csec" \
-           | curl -s --max-time 20 -X POST \
-                  -H 'Content-Type: application/x-www-form-urlencoded' \
-                  --data-binary @- https://oauth2.googleapis.com/token 2>/dev/null)
-
-    err=$(printf '%s' "$body" | python3 -c 'import json,sys
-try:
-    print(json.load(sys.stdin).get("error", ""))
-except Exception:
-    print("unparseable")' 2>/dev/null)
-
-    case "$err" in
-        invalid_grant)  code=200 ; note="credentials accepted (only the bogus token was rejected)" ;;
-        invalid_client) code=401 ; note="INVALID client credentials — secret wrong, or old secret disabled and new one not saved" ;;
-        "")             code="??"  ; note="no error field in Google's response" ;;
-        *)              code="??"  ; note="google said: $err" ;;
-    esac
-
-    if [ "$MODE" != baseline ] && [ -f "$BASE_FILE" ]; then
-        oldfp=$(grep -m1 '^google_mcp_claude_client_secret ' "$BASE_FILE" 2>/dev/null | awk '{print $2}')
-        if [ -n "$oldfp" ]; then
-            if [ "$oldfp" = "$fp" ]; then note="UNCHANGED since baseline — $note"
-            else note="rotated ✓ — $note"; fi
-        fi
-    fi
-    [ "$MODE" = baseline ] && echo "google_mcp_claude_client_secret $fp" >> "$BASE_FILE"
-
-    printf '%-22s %-8s %-8s %s\n' google_mcp_claude_client_secret "$fp" "$code" "$note"
-    unset csec
-}
-
-{ [ -z "$FILTER" ] || [[ google_mcp_claude_client_secret == *"$FILTER"* ]]; } && verify_google
 
 echo
 echo "fingerprints use a per-machine salt ($SALT_FILE); they are not reversible"
