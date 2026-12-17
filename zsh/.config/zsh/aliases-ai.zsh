@@ -100,4 +100,13 @@ alias ccd='cc-deepseek'
 # pi with session auto-approve — answers permission asks (incl. the nohup-wrapper
 # floor that stalled the Whisper queue for hours); deny rules still apply.
 # Flag goes LAST so it never swallows a prompt argument (per pi-permission-system docs).
-pi() { command pi "$@" --auto-approve; }
+# Subcommands (update/list/config/auth/mcp/install/...) don't take --auto-approve,
+# so they run bare.
+pi() {
+  case "${1:-}" in
+    install|remove|uninstall|update|list|config|auth|mcp|--help|-h|--version|-V)
+      command pi "$@" ;;
+    *)
+      command pi "$@" --auto-approve ;;
+  esac
+}
