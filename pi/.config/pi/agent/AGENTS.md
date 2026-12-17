@@ -353,10 +353,11 @@ Copilot is **being retired** (2026-10-16) — no agent lane depends on it any mo
 ## Final Agent↔Model Map
 
 ```
-$0 — OpenAI Codex (company sub, quota) (6):
+$0 — OpenAI Codex (company sub, quota) (7):
                                  architect, orchestrator, planner, reviewer,
                                  worker          [gpt-6.1-sol, 500K ctx]
                                  auditor         [gpt-6-astra, safety-critical]
+                                 read-image      [gpt-6-luna, vision]
 $0 — GLM-5.3 (z.ai Coding Plan, 1M ctx) (2):
                                  deep-scout, researcher
 $0 — GLM-5.3 (z.ai Coding Plan) (2):
@@ -366,7 +367,6 @@ $0 — Kimi K3.1 Pro (256K ctx, 5h window) (1):
 $0 — local (1):                  fallback-worker  (Ollama Llama 3.1 8B)
 Cheap metered (2):               quick-worker, router   (DeepSeek Flash $0.30/$1.20)
 Budget metered (1):              enricher               (DeepSeek V4 Pro $1.32/$3.96)
-Vision metered (1):              read-image             (Gemini 2.5 Flash)
 ```
 
 **Provider-pool spread is deliberate.** Every `$0` lane sits in one of three *independent*

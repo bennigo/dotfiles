@@ -69,7 +69,7 @@ const AGENT_MODELS: AgentModelMap[] = [
   { agent: "orchestrator", model: "openai-codex/gpt-6.1-sol" },
   { agent: "planner", model: "openai-codex/gpt-6.1-sol" },
   { agent: "quick-worker", model: "deepseek/deepseek-flash" },
-  { agent: "read-image", model: "google/gemini-2.5-flash" },
+  { agent: "read-image", model: "openai-codex/gpt-6-luna" },
   { agent: "researcher", model: "zai-coding-cn/glm-5.3" },
   { agent: "reviewer", model: "openai-codex/gpt-6.1-sol" },
   { agent: "router", model: "deepseek/deepseek-flash" },

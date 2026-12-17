@@ -9,7 +9,8 @@ case "$choice" in
     *Suspend*)   "$HOME/.local/bin/sleep-guard" suspend-then-hibernate ;;
     *Hibernate*) "$HOME/.local/bin/sleep-guard" hibernate ;;
     *Restart*)   swaymsg reload ;;
-    *Logout*)    swaymsg exit ;;
+    # Stop the portal first: left running, it hangs the next login for up to 2 minutes.
+    *Logout*)    systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-gtk.service || true; swaymsg exit ;;
     *Reboot*)    systemctl reboot ;;
     *Shutdown*)  systemctl poweroff ;;
 esac

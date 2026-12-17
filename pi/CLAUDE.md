@@ -34,7 +34,9 @@ in a tool call argument or bash command becomes a persistent secret in the sessi
 ## XDG Compliance
 
 Pi defaults to `~/.pi/agent/` which is non-XDG. We override via `PI_CODING_AGENT_DIR`
-and `PI_CODING_AGENT_SESSION_DIR` env vars in `zsh/exports.zsh`:
+and `PI_CODING_AGENT_SESSION_DIR` env vars in `zsh/exports.zsh` (terminals) and
+`pi/.config/environment.d/pi.conf` (everything else: Sway shortcuts, herdr, Neovim, timers; read at login).
+Change both together:
 
 | Concern | Default | Our override |
 |---------|---------|--------------|
