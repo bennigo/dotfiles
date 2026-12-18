@@ -7,10 +7,10 @@
  *   ----  ------  -------------------------------  --------------------------
  *   free  Ctrl+5  kimi-coding/kimi-for-coding (1M) $0 (Kimi subscription)
  *   std   Ctrl+1  openai-codex/gpt-6.3-astra       $0 (OpenAI company sub) ← session default
- *   deep  Ctrl+4  zai-coding-cn/glm-5.3-flash      $0 (GLM Coding Plan)
+ *   deep  Ctrl+4  zai/glm-5.3-flash                  $0 (GLM Coding Plan)
  *   flash Ctrl+2  deepseek/deepseek-flash          ~$0.30/$1.20 per M tok (cheap paid)
  *   pro   Ctrl+3  deepseek/deepseek-v4-pro         ~$1.32/$3.96 per M tok (paid, special occasions)
- *   glm   Ctrl+6  zai-coding-cn/glm-5.3            $0 (GLM Coding Plan, 1M ctx)
+ *   glm   Ctrl+6  zai/glm-5.3                      $0 (GLM Coding Plan, 1M ctx)
  *   codex Ctrl+7  openai-codex/gpt-6.1-sol         $0 (ChatGPT work seat, 500K ctx)
  *   local /local  ollama/llama3.1:8b               $0 (on-device, offline/private)
  *
@@ -121,7 +121,7 @@ const TIERS: Tier[] = [
   {
     key: "deep",
     shortcut: "ctrl+4",
-    provider: "zai-coding-cn",
+    provider: "zai",
     id: "glm-5.3-flash",
     label: "GLM-5.3 Flash",
     cost: "$0 (GLM Coding Plan)",
@@ -131,7 +131,7 @@ const TIERS: Tier[] = [
   {
     key: "glm",
     shortcut: "ctrl+6",
-    provider: "zai-coding-cn",
+    provider: "zai",
     id: "glm-5.3",
     label: "GLM-5.3",
     cost: "$0 (GLM Coding Plan)",
@@ -173,7 +173,6 @@ const TIERS: Tier[] = [
 const PAID_PROVIDERS = new Set([
   "deepseek",
   "zai",
-  "zai-coding-cn",
   "kimi-cn",
   "openrouter",
   "google",
@@ -182,9 +181,9 @@ const PAID_PROVIDERS = new Set([
 
 // Exceptions: free-tier models on otherwise-paid providers (per models.json cost=0).
 const FREE_MODEL_OVERRIDES = new Set([
-  "zai-coding-cn/glm-5.3",
-  "zai-coding-cn/glm-5.3-flash",
-  "zai-coding-cn/glm-5.3-highspeed",
+  "zai/glm-5.3",
+  "zai/glm-5.3-flash",
+  "zai/glm-5.3-highspeed",
 ]);
 
 function isPaidModel(provider: string, id: string): boolean {

@@ -122,7 +122,7 @@ function findLocalModel(ctx: any) {
 // exhausted quota does not leave the session with no cloud target.
 const CLOUD_RESTORE = [
   { provider: "openai-codex", id: "gpt-6.1-sol" },
-  { provider: "zai-coding-cn", id: "glm-5.3" },
+  { provider: "zai", id: "glm-5.3" },
   { provider: "deepseek", id: "deepseek-flash" },
 ];
 
