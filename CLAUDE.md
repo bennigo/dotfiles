@@ -51,7 +51,7 @@ architecture guidelines. Subdirectories with their own CLAUDE.md are marked with
 ## System Environment
 
 - **Hardware**: ThinkPad P1 Gen 6, NVIDIA RTX 2000 Ada (8GB VRAM)
-- **OS**: Linux (Ubuntu 26.04 LTS "Resolute Ringtail"), kernel 6.17.0-22-generic, x86_64
+- **OS**: Linux (Ubuntu 26.04 LTS "Resolute Ringtail"), x86_64
 - **Desktop**: Sway (Wayland) + Waybar + Rofi + Mako + Kitty/Foot
 - **Package managers**: apt, snap, flatpak
 
@@ -63,10 +63,10 @@ architecture guidelines. Subdirectories with their own CLAUDE.md are marked with
 ├── waybar/         # Status bar with custom modules — see waybar/CLAUDE.md 📄
 ├── neovim/         # LazyVim-based IDE (75+ plugins) — see neovim/.config/nvim/CLAUDE.md 📄
 ├── tmux/           # Multiplexer — RETIRED on laptops; agent_server only 📄
-├── local_bin/      # Custom executable scripts (~28 scripts) — see local_bin/CLAUDE.md 📄
+├── local_bin/      # Custom executable scripts — see local_bin/CLAUDE.md 📄
 ├── system/         # System configs, hardware, installation — see system/CLAUDE.md 📄
 ├── ansible/        # System provisioning and automation — see ansible/CLAUDE.md 📄
-├── systemd/        # User systemd services (9 units) — see systemd/CLAUDE.md 📄
+├── systemd/        # User systemd services and timers — see systemd/CLAUDE.md 📄
 ├── docker/         # Docker Engine + compose templates — see docker/CLAUDE.md 📄
 ├── claude-code/    # Claude Code CLI + MCP servers — see claude-code/CLAUDE.md 📄
 ├── mcp/            # MCP registry servers.yaml → build.sh → Pi + vault (CC, Pi) MCP configs (C12)
@@ -136,7 +136,7 @@ Sway config uses structured comments (`## Category // Description // Icon ##`) p
 - **Multi-machine sync**: `dotfiles-sync` script with Waybar indicators — see `SYNC_WORKFLOW.md`
 - **Credentials**: Encrypted vault with GPG/pass integration
 - **Session backups**: Restic → Google Drive (nightly via systemd timer) — see `RECOVERY.md`
-- **Systemd**: 9 user services for session automation — see `systemd/CLAUDE.md`
+- **Systemd**: user services and timers for session automation — see `systemd/CLAUDE.md`
 
 ### Claude Code Integration
 - **MCP servers**: Database access, web search, Google Workspace — see `claude-code/CLAUDE.md`
@@ -207,18 +207,17 @@ Edit source files in this repository, not deployed locations in `~/.config/`.
 | `claude-code/CLAUDE.md` | MCP servers, notification hooks, remote control, shared skills (with pi) |
 | `crush/CLAUDE.md` | Multi-provider AI coding TUI, Ollama integration, cloud provider setup |
 | `pi/CLAUDE.md` | Pi Coding Agent — minimal customizable harness, XDG override, native MCP (deferred exposure), shared skills (with Claude Code) |
-| `systemd/CLAUDE.md` | 9 user service units, deployment, activation |
+| `systemd/CLAUDE.md` | User service units, deployment, activation |
 | `zsh/CLAUDE.md` | Zap plugins, aliases, exports, Wayland env fix, stow conflict |
 | `waybar/CLAUDE.md` | Modules, git-sync status, custom scripts, clipboard |
 | `system/CLAUDE.md` | Hardware fixes, GPU, credentials, installation, post-reinstall TODOs |
 | `firefox/CLAUDE.md` | Multi-profile setup, deploy script, Sway workspace integration |
-| `local_bin/CLAUDE.md` | ~28 scripts by category, dependencies, adding new scripts |
-| `ansible/CLAUDE.md` | Profile-based provisioning, 10 roles, hardware detection |
+| `local_bin/CLAUDE.md` | Scripts by category, dependencies, adding new scripts |
+| `ansible/CLAUDE.md` | Profile-based provisioning, roles, hardware detection |
 | `ollama/README.md` | Local LLM setup (DeepSeek, Llama), GPU configuration |
 | `ansible/DATABASE_SETUP.md` | PostgreSQL 18 setup, credential management |
 | `SYNC_WORKFLOW.md` | Multi-machine sync architecture |
 | `SYNC_DEPLOYMENT.md` | Sync system deployment guide |
-| `/home/bgo/CLAUDE.md` | Global workspace context |
 
 ---
 
