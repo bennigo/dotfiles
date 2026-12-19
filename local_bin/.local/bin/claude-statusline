@@ -50,11 +50,11 @@ IFS=$'\x1f' read -r model dir style cache_state cache_text < <(
   ' 2>/dev/null
 )
 
-dim=$'\033[2m'; cyan=$'\033[36m'; grey=$'\033[90m'; yellow=$'\033[33m'; reset=$'\033[0m'
+dim=$'\033[2m'; cyan=$'\033[36m'; grey=$'\033[90m'; yellow=$'\033[33m'; green=$'\033[32m'; reset=$'\033[0m'
 
 printf '%s%s%s %s%s%s %s[%s]%s' "$dim" "${model:-?}" "$reset" "$cyan" "$dir" "$reset" "$grey" "$style" "$reset"
 
 case "$cache_state" in
-  warm) printf ' %scache %s%s' "$grey" "$cache_text" "$reset" ;;
+  warm) printf ' %scache %s%s' "$green" "$cache_text" "$reset" ;;
   cold) printf ' %scache %s%s' "$yellow" "$cache_text" "$reset" ;;
 esac
