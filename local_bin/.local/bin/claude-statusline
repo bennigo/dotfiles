@@ -1,0 +1,60 @@
+#!/bin/bash
+# Claude Code status line: model, directory, output style, prompt cache state.
+# Used by "statusLine" in ~/.claude/settings.json.
+#
+# Input: the status line JSON on stdin (model, workspace, output_style, prompt_cache, ...).
+# Output: one line, for example
+#   Fable 5.2 .dotfiles [Explanatory] cache 97% 42m
+#   Fable 5.2 .dotfiles [Explanatory] cache cold, 2 misses: ttl_expired_5m
+#
+# The same input is passed on to `claude-summary-guard --record`, as the old inline
+# command did. Set CLAUDE_STATUSLINE_NO_RECORD=1 to skip that (for tests).
+#
+# prompt_cache is absent until the first API response and several of its fields can
+# be null, so every field is read with a default.
+
+input=$(cat)
+
+if [ -z "${CLAUDE_STATUSLINE_NO_RECORD:-}" ]; then
+  printf %s "$input" | claude-summary-guard --record >/dev/null 2>&1
+fi
+
+# One jq call. Fields are joined with the unit separator (0x1f): unlike a tab it is
+# not whitespace, so `read` keeps empty fields in place.
+IFS=$'\x1f' read -r model dir style cache_state cache_text < <(
+  printf %s "$input" | jq -r '
+    .prompt_cache as $p
+    | (if $p == null or ($p.caching_observed != true) then "none"
+       elif $p.warm == true then "warm"
+       else "cold" end) as $state
+    | (if $state == "none" then ""
+       else
+         (if $state == "warm" then
+            ([ (if $p.hit_ratio != null then "\($p.hit_ratio * 100 | floor)%" else empty end),
+               (if $p.expires_at != null and $p.expires_at > now
+                then "\(($p.expires_at - now) / 60 | floor)m" else empty end)
+             ] | join(" ") | if . == "" then "warm" else . end)
+          else "cold" end) as $head
+         | (if ($p.misses // 0) > 0 then
+              "\($p.misses) miss" + (if $p.misses == 1 then "" else "es" end)
+              + (($p.last_miss_cause.causes // []) | if length > 0 then ": " + join("+") else "" end)
+            else "" end) as $miss
+         | [$head, $miss] | map(select(. != "")) | join(", ")
+       end) as $text
+    | [ (.model.display_name // "?"),
+        ((.workspace.current_dir // .cwd // "") | split("/") | last // ""),
+        (.output_style.name // ""),
+        $state,
+        $text
+      ] | join("\u001f")
+  ' 2>/dev/null
+)
+
+dim=$'\033[2m'; cyan=$'\033[36m'; grey=$'\033[90m'; yellow=$'\033[33m'; reset=$'\033[0m'
+
+printf '%s%s%s %s%s%s %s[%s]%s' "$dim" "${model:-?}" "$reset" "$cyan" "$dir" "$reset" "$grey" "$style" "$reset"
+
+case "$cache_state" in
+  warm) printf ' %scache %s%s' "$grey" "$cache_text" "$reset" ;;
+  cold) printf ' %scache %s%s' "$yellow" "$cache_text" "$reset" ;;
+esac

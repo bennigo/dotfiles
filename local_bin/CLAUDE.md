@@ -1,6 +1,6 @@
 # Custom Scripts (local_bin)
 
-~28 executable scripts deployed to `~/.local/bin/` via GNU Stow.
+Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 
 ## Scripts by Category
 
@@ -82,6 +82,7 @@
 | Script | Purpose |
 |--------|---------|
 | `claude-notify` | Forward Claude Code notification hooks to Mako via notify-send |
+| `claude-statusline` | `statusLine` command in `~/.claude/settings.json`: model, directory, output style, then prompt cache state (`cache 97% 42m`; yellow `cache cold, 1 miss: ttl_expired_5m`). Passes its input on to `claude-summary-guard --record`. Called by repo path, not via `~/.local/bin` |
 | `claude-summary-guard` | Hooks (UserPromptSubmit, PreCompact) + `--record` from the statusLine: nudges `/session-summary --auto` at ~80% context, blocks the first auto-compact once if no summary was written. See `claude-code/CLAUDE.md` |
 | `herdr-tab-namer` | `herdr-tab-namer.service` (socket `events.subscribe`): keeps every tab label `"<position>. <name>"`. Position = what `prefix+1..9` reaches — **not** herdr's `tab.number`, a stable id never reused after close/move. Name = yours if you renamed the tab, else automatic (agent → `claude·<conversation title>` (Claude Code sets the terminal title to the topic) or `pi·<topic>` (pi extension `tab-title.ts`: session `/name`, else first prompt), cut at 34 chars; else foreground program; idle shell → cwd basename or `zsh`). Rename a tab to nothing/a number to give it back to auto-naming. `--once` (`prefix+alt+n`), `--dry-run`. Replaced `herdr-renumber-tabs` (2026-12-08), which used `tab.number` and so mislabelled tabs. `herdr-remote-control` / `herdr-harpoon` match labels without the prefix |
 | `herdr-ws-sort` | `prefix+alt+s`: move the 9 most-recently-used workspaces (`~/.cache/herdr/ws-history`) into slots 1–9 for `prefix+shift+1..9`, keeping their relative order. On demand only. `--dry-run`, `-n N` |
