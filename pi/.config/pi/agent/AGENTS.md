@@ -198,7 +198,7 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 | `$0` pool | Model | Context | Notes |
 |---|---|---|---|
 | OpenAI Codex (company sub) | `openai-codex/gpt-6.1-sol`, `gpt-6-astra` | 500K / 272K | quota-capped; heavy reasoning |
-| GLM Coding Plan (z.ai) | `zai-coding-cn/glm-5.3` | 1M | the long-context research pool |
+| GLM Coding Plan (z.ai) | `zai/glm-5.3` | 1M | the long-context research pool |
 | Kimi | `kimi-coding/k3.1-pro`, `kimi-for-coding` | 256K / 1M | 5-hour window; short-context lanes |
 
 - **DeepSeek is cheap enough to use freely** and is the right pick for high-volume trivial work and for overflow once the `$0` pools are spent — but it should not be the *default* while quota remains.
@@ -243,7 +243,7 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 > still looks perfectly configured.
 - The `orchestrator` agent enforces this automatically.
 
-⚠️ **Metered-tier trap:** several `$0` models sit beside near-identical *paid* siblings and the paid one is the obvious-looking choice — `zai/glm-5.3` ($1.40/$4.40) vs `zai-coding-cn/glm-5.3` (**$0**, same 1M ctx). The research lanes ran on paid Kimi for weeks for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.**
+⚠️ **Metered-tier trap:** several `$0` models sit beside near-identical *paid* siblings and the paid one is the obvious-looking choice. The research lanes ran on paid Kimi for weeks for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.** (The older example here, `zai/glm-5.3` against `zai-coding-cn/glm-5.3`, was wrong: both run on the Coding Plan, and the `cost` field for `zai/…` shows the list price, not what the plan charges. See the GLM route correction of 2026-12-19.)
 
 **Subagent caveat:** children do **not** inherit `model-tiers`' automatic quota fallback (that covers the main model only), so a lane on an exhausted pool simply fails. Pool diversity is the only protection at the subagent layer.
 
@@ -360,9 +360,9 @@ subagent: router, task: I need to add OAuth support to the API
 | **Kimi (subscription)** | Kimi K3.1 Pro (256K), K2.8 (1M) | $0 marginal within quota; `k3.1-pro-highspeed` needs a higher plan |
 | **Free / local** | Ollama (Llama 3.1 8B, Hermes 3, Qwen 3.5) | $0, no quota |
 | **Cheap metered** | DeepSeek V4.1 Flash | ~$0.30/$1.20 per M |
-| **Metered — avoid for lanes** | DeepSeek V4 Pro, `zai/glm-5.3`, OpenRouter frontier | $1.30–$10 in / up to $50 out per M |
+| **Metered — avoid for lanes** | DeepSeek V4 Pro, OpenRouter frontier | $1.30–$10 in / up to $50 out per M |
 
-**Metered-tier trap (verified 2026-10-16):** several `$0` models sit beside near-identical *paid* siblings with the same name, and the paid one is the obvious-looking choice — `zai/glm-5.3` ($1.40/$4.40) vs `zai-coding-cn/glm-5.3` (**$0**, same 1M ctx). Six research lanes were running on the paid Kimi tier for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.**
+**Metered-tier trap (verified 2026-10-16):** several `$0` models sit beside near-identical *paid* siblings with the same name, and the paid one is the obvious-looking choice. Six research lanes were running on the paid Kimi tier for exactly this reason. **Check the `cost` field in `models-store.json` before assigning a lane.** (The older example here, `zai/glm-5.3` against `zai-coding-cn/glm-5.3`, was wrong: both run on the Coding Plan, and the `cost` field for `zai/…` shows the list price, not what the plan charges. See the GLM route correction of 2026-12-19.)
 
 Copilot is **being retired** (2026-10-16) — no agent lane depends on it any more; the roster moved to OpenAI Codex (`$0` company subscription, quota-capped) and the z.ai GLM Coding Plan (`$0`). If Copilot returns, treat it as an extra independent `$0` pool rather than a primary lane, since pool diversity is what prevents one quota exhaustion from halting everything.
 
@@ -392,8 +392,8 @@ because all six shared one pool. Keep at least two pools live for any critical r
 that children do **not** inherit `model-tiers`' automatic quota fallback (that applies to the
 main model only), so a subagent lane on an exhausted pool simply fails.
 
-**Never put a lane on a metered tier when a `$0` sibling exists.** `zai/glm-5.3` is $1.40/$4.40 but `zai-coding-cn/glm-5.3` is
-$0 with the same 1M context. As of 2026-10-16 no agent sits on a metered tier except the three
+**Never put a lane on a metered tier when a `$0` sibling exists.** (`zai/glm-5.3` is not such a case: it runs on the
+Coding Plan, corrected 2026-12-19.) As of 2026-10-16 no agent sits on a metered tier except the three
 cheap lanes listed above.
 
 ## Routing Principles
