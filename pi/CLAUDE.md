@@ -206,6 +206,15 @@ full Pi does not fit in one. Fixed overhead before the first prompt, measured 20
   `--thinking off`. Without extensions there is no permission system, so Pi prompts before
   `bash`, `edit` and `write`.
 
+- **Models without tool support** (`dolphin-llama3:8b`, `deepseek-coder-v2:16b`, `moondream`) cannot drive the
+  agent loop: Ollama answers `400 … does not support tools`. `pi-local` reads the capability from `ollama show`
+  and starts them chat only; `pil --list` tabulates tools, thinking and window for every installed model.
+  Declared support is no guarantee (`qwen2.5-coder`, `granite` call tools badly): `PI_LOCAL_TOOLS= pil <model>`
+  forces chat only.
+- A window smaller than the 16K reserve is fine: three turns on an 8K model ran with no compaction. But
+  `models.json` must agree with the real window. `dolphin-llama3:8b` is 8192 in Ollama and 32768 in
+  `models.json`, so Pi lets the context run to 16K while Ollama silently drops the oldest tokens past 8K.
+
 Options: `pi-local --help`. Script listed in `local_bin/CLAUDE.md`.
 
 ## Terminal title → herdr tab name

@@ -8,8 +8,8 @@
 #
 # Usage:
 #   pi-local [model] [pi options]     `pil` is the short alias
-#   pi-local --list                   models installed in Ollama
-#   pi-local --dry-run [options]      print the pi command instead of running it
+#   pi-local --list                   installed models: tools, thinking, window
+#   pi-local --dry-run [options...]   print the pi command instead of running it
 #
 #   model    Ollama tag. Default $PI_LOCAL_MODEL or qwen3.5-32k:latest. Given as the
 #            first argument, as `--model <tag>`, or as a bare installed tag before
@@ -19,26 +19,32 @@
 #
 # Everything else is passed to pi after the defaults, so a later option wins:
 #   pi-local --thinking low    pi-local -c    pi-local -p "…"
-# Tool set: PI_LOCAL_TOOLS=read,bash,edit,write (default). Empty or `none` for no
-# tools. A -t / --tools / -nt of your own replaces the default.
+#
+# Tools: a model that declares tool support in Ollama gets read, bash, edit and
+# write (PI_LOCAL_TOOLS=read,bash,edit,write is the default set). One that does not
+# (dolphin-llama3, deepseek-coder-v2, moondream) cannot drive the agent loop: Ollama
+# answers 400 "does not support tools". Those start chat only, with a notice. To
+# force chat only on a model that declares support but calls tools badly
+# (qwen2.5-coder, granite), set PI_LOCAL_TOOLS= (empty). A -t / --tools / -nt of
+# your own replaces all of this.
 #
 # What it turns off, and what each costs in full Pi:
 #   -ne  extensions      ~22K tokens of injected context. Also mode-router, which
-#                        swaps a local model chosen on the command line for a
-#                        cloud one at session start.
+#                        used to swap a local model chosen on the command line for
+#                        a cloud one at session start.
 #   -ns  skills          the skills list in the system prompt
 #   -np  prompt templates
 #   -nc  context files   (unless --rules)
-#   -t   four tools      all 36 schemas cost ~9K tokens
 #   --thinking off       qwen3.5 thinks by default while models.json marks it
 #                        reasoning: false, so Pi did not account for the thinking.
 #
 # No extensions means no permission system: Pi prompts before bash, edit and
 # write, as it does by default.
 #
-# A model's contextWindow in models.json only tells Pi when to compact. The real
-# window is Ollama's num_ctx, set in the model's Modelfile, so use a variant with
-# an explicit num_ctx that fits in VRAM (qwen3.5-32k has num_ctx 32768).
+# The real window is Ollama's num_ctx (Modelfile), else the model's context length.
+# A model's contextWindow in models.json only tells Pi when to compact, so keep the
+# two in agreement (dolphin-llama3:8b has 8192). Use a variant with an explicit
+# num_ctx that fits in VRAM (qwen3.5-32k has num_ctx 32768).
 
 set -euo pipefail
 
@@ -47,7 +53,30 @@ tools="${PI_LOCAL_TOOLS-read,bash,edit,write}"
 model=""
 rules=0
 dry_run=0
+chat_only=0
 pass=()
+
+# "tools|thinking|window" from `ollama show`: declared capabilities, and the real
+# window (Modelfile num_ctx, else the model's context length).
+model_info() {
+  ollama show "$1" 2>/dev/null | awk '
+    /^  Capabilities/ { inside = 1; next }
+    inside && /^ *$/ { inside = 0 }
+    inside && $1 == "tools" { t = "yes" }
+    inside && $1 == "thinking" { k = "yes" }
+    $1 == "num_ctx" { n = $2 }
+    /context length/ { c = $3 }
+    END { printf "%s|%s|%s\n", (t == "yes" ? "yes" : "no"), (k == "yes" ? "yes" : "no"), (n == "" ? c : n) }'
+}
+
+list_models() {
+  printf '%-52s %-5s %-8s %s\n' MODEL TOOLS THINKING WINDOW
+  ollama list 2>/dev/null | tail -n +2 | awk '{print $1}' | while read -r m; do
+    IFS='|' read -r t k w _ <<< "$(model_info "$m")"
+    printf '%-52s %-5s %-8s %s\n' "$m" "${t:-?}" "${k:-?}" "${w:-?}"
+  done
+  echo "window = Modelfile num_ctx, else the model's maximum. Without a num_ctx Ollama shrinks it to fit VRAM."
+}
 
 # The first argument is the model unless it is an option.
 if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
@@ -62,7 +91,7 @@ while [ $# -gt 0 ]; do
       exit
       ;;
     --list)
-      ollama list
+      list_models
       exit
       ;;
     --rules)
@@ -83,20 +112,43 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# A bare tag after the options is the model too (`pi-local --rules llama3.1:8b`):
-# the first passthrough word, when it is an installed model. A prompt never is.
-if [ -z "$model" ] && [ ${#pass[@]} -gt 0 ] && [[ "${pass[0]}" != -* && "${pass[0]}" != *[$' \t']* ]] \
-   && ollama show "${pass[0]}" >/dev/null 2>&1; then
-  model="${pass[0]}"
-  pass=("${pass[@]:1}")
+# Pi options that take their value as the next word (pi --help, 1.10.0).
+value_opts='--provider --model --system-prompt --append-system-prompt --mode --session --session-id --fork --session-dir --agent-dir --name -n --models --tools -t --exclude-tools -xt --thinking --extension -e --skill --prompt-template --theme --use-theme --tui-mode'
+
+# Prints "index word" for the first passthrough word that is neither an option nor
+# an option's value: where a model tag may be given, and where a prompt starts.
+first_free_word() {
+  local i a
+  for ((i = 0; i < ${#pass[@]}; i++)); do
+    a="${pass[i]}"
+    case " $value_opts " in *" $a "*) i=$((i + 1)); continue ;; esac
+    case "$a" in
+      -p|--print) return 1 ;;
+      -*) continue ;;
+      *) printf '%s %s\n' "$i" "$a"; return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# A bare tag after the options is the model too (`pi-local --rules llama3.1:8b`,
+# `pi-local -t read,bash hermes3:8b`): the first free word, when it is an installed
+# model. A prompt never is.
+tag_like_uninstalled=""
+if [ -z "$model" ] && read -r _i _w <<< "$(first_free_word)"; then
+  if [[ "$_w" != *[$' \t']* ]] && ollama show "$_w" >/dev/null 2>&1; then
+    model="$_w"
+    pass=("${pass[@]:0:_i}" "${pass[@]:_i+1}")
+  elif [[ "$_w" == *:* && "$_w" != *[$' \t']* ]]; then
+    tag_like_uninstalled="$_w"
+  fi
 fi
 model="${model:-$default_model}"
 
-# Looks like a tag but is not installed: say so, rather than let pi take it as a prompt.
-if [ ${#pass[@]} -gt 0 ] && [[ "${pass[0]}" == *:* && "${pass[0]}" != -* && "${pass[0]}" != *[$' \t']* ]] \
-   && ! ollama show "${pass[0]}" >/dev/null 2>&1; then
-  echo "pi-local: '${pass[0]}' is not an installed model; pi gets it as a prompt" >&2
-fi
+IFS='|' read -r has_tools _has_thinking _window <<< "$(model_info "$model")"
+window="${_window:-}"
+installed=0
+ollama show "$model" >/dev/null 2>&1 && installed=1
 
 # True when the passthrough options already contain an option, so its default is dropped.
 has() {
@@ -110,22 +162,49 @@ has() {
 
 cmd=(pi --provider ollama --model "$model" -ne -ns -np)
 [ "$rules" = 1 ] || cmd+=(-nc)
-if ! has -t && ! has --tools && ! has -nt && ! has --no-tools; then
+if has -t || has --tools || has -nt || has --no-tools; then
+  : # the caller's tool options go through untouched
+elif [ -n "${PI_LOCAL_TOOLS+set}" ]; then
   if [ -z "$tools" ] || [ "$tools" = none ]; then cmd+=(-nt); else cmd+=(-t "$tools"); fi
+elif [ "$installed" = 1 ] && [ "$has_tools" = no ]; then
+  cmd+=(-nt)
+  chat_only=1
+else
+  cmd+=(-t "$tools") # declared support, or the model is not installed: the default set
 fi
 has --thinking || cmd+=(--thinking off)
 cmd+=("${pass[@]}")
 
+notices() {
+  if [ -n "$tag_like_uninstalled" ]; then
+    echo "pi-local: '$tag_like_uninstalled' is not an installed model; pi gets it as a prompt" >&2
+  fi
+  if [ "$installed" = 0 ]; then
+    echo "pi-local: '$model' is not installed in Ollama" >&2
+  elif [ "$chat_only" = 1 ]; then
+    echo "pi-local: $model declares no tool support in Ollama: chat only" >&2
+  fi
+  if [ "$rules" = 1 ] && [[ "$window" =~ ^[0-9]+$ ]] && [ "$window" -le 16384 ]; then
+    echo "pi-local: warning: --rules adds ~10K tokens to a model with a $window-token window" >&2
+  fi
+}
+
 if [ "$dry_run" = 1 ]; then
   printf '%q ' "${cmd[@]}"
   echo
+  notices
   exit
 fi
 
+if ! ollama list >/dev/null 2>&1; then
+  echo "pi-local: Ollama is not running (ollama serve?)" >&2
+  exit 1
+fi
 if ! ollama show "$model" >/dev/null 2>&1; then
   echo "pi-local: '$model' is not installed in Ollama" >&2
   ollama list >&2
   exit 1
 fi
 
+notices
 exec "${cmd[@]}"
