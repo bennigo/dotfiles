@@ -54,8 +54,9 @@ obsidian-git auto-backup, Claude Code sessions, Pi sessions and background trans
 
 Context unclear: ask which account. **Never** delete emails, events or Drive files, and **never** send email, without
 an explicit instruction and confirmed content. Create drafts, not sends. Show the full operation details (recipient,
-subject, body, event) before any write. Any write on the KI account (email, calendar, Drive, Sheets, Docs) needs an
-explicit instruction for that write.
+subject, body, event) before any write. Any write on the KI account (email, calendar, Sheets, Docs) needs an
+explicit instruction for that write. KI Drive files: **never** upload, share or delete them, even when asked: ask the
+user to do it manually.
 
 ### Root access (sudo)
 
