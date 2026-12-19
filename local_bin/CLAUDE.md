@@ -89,6 +89,11 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | `herdr-ws-template` | Called by `herdr-sessionx` for every new workspace: tabs `claude` / `pi` (typed at the prompt, not started) / `zsh`. `HERDR_WS_TEMPLATE=0` skips it |
 | `herdr-pair-toggle` | herdr's direct `alt+c` / `alt+p` (`herdr-pair-toggle claude alt+c`, `… pi alt+p`): jump between Neovim and its Claude Code / Pi pane (pairs in `$XDG_RUNTIME_DIR/herdr-pair/<name>/`, written by `user/herdr_pane.lua`), else forward the key to the focused pane. `focus ID` focuses any pane via the socket's `pane.focus` (the CLI has no focus-by-id). Needs `socat`, `jq` |
 
+### Pi
+| Script | Purpose |
+|--------|---------|
+| `pi-local` | Run Pi on a local Ollama model with a lean context: `pi-local [model] [pi options]`, alias `pil`. Drops extensions, skills, templates and context files and keeps four tools, so ~1.4K tokens go out before the first prompt instead of ~26K in full Pi, which starves a 32K model. `--rules` loads AGENTS.md/CLAUDE.md (~10K more), `--list`, `--dry-run`, `PI_LOCAL_MODEL`, `PI_LOCAL_TOOLS`. See `pi/CLAUDE.md` |
+
 ### Audio / Notifications
 | Script | Purpose |
 |--------|---------|

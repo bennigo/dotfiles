@@ -134,7 +134,7 @@ function findCloudModel(ctx: any) {
   return null;
 }
 
-async function switchTo(pi: any, ctx: any, model: any): Promise<boolean> {
+async function switchTo(pi: any, _ctx: any, model: any): Promise<boolean> {
   selfSwitching = true;
   try {
     const ok = await pi.setModel(model);
@@ -149,6 +149,13 @@ function currentModel(ctx: any): { provider: string; id: string } | null {
   const m = ctx.model;
   if (!m) return null;
   return { provider: m.provider, id: m.id };
+}
+
+// Did the command line name a model (`--model x`)? Pi applies it before
+// session_start and fires no model_select for it.
+function cliPassedModel(): boolean {
+  const argv: string[] = (globalThis as any).process?.argv ?? [];
+  return argv.includes("--model");
 }
 
 // Core reconciliation: make the active model match the desired mode.
@@ -232,6 +239,15 @@ function modeName(): Mode {
 export default function (pi: ExtensionAPI) {
   // Initial probe + reconcile on session start (no forced switch noise unless needed).
   pi.on("session_start", async (_event, ctx) => {
+    // A model chosen on the command line is a manual pick too. Pi applies it before
+    // this event without firing model_select, so without this reconcile() read it as
+    // a local model left over from an old session and "restored" a cloud one over
+    // it: `pi --model ollama/…` could never stay local (2026-12-19).
+    if (cliPassedModel() && isLocalModel(currentModel(ctx))) {
+      manualLocal = true;
+      forcedLocal = false;
+      savedCloudModel = null;
+    }
     await isOnline(true);
     await reconcile(pi, ctx, { announce: false });
   });

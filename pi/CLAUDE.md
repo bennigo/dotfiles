@@ -179,6 +179,35 @@ Enter                           # Send steering message (interrupts tools)
 Alt+Enter                       # Send follow-up (waits for agent)
 ```
 
+## Local Models (`pi-local`, alias `pil`)
+
+A local model needs a small context to fit 8 GB of VRAM (`qwen3.5-32k`: `num_ctx 32768`), and
+full Pi does not fit in one. Fixed overhead before the first prompt, measured 2026-12-19 with
+`get_session_stats` over RPC:
+
+| Launch | Tokens | Of a 32K window |
+|---|---|---|
+| Pi alone, no tools | 459 | 1% |
+| `pi-local` (4 tools, nothing else loaded) | 1,378 | 4% |
+| `pi-local --rules` (adds AGENTS.md + CLAUDE.md) | 11,209 | 34% |
+| Full Pi | 26,345 | 80% |
+
+- **Symptom in full Pi:** one word, then `stopReason: length`. Auto-compaction cannot help:
+  it only trims conversation, and the overhead is all system prompt and tool schemas.
+- **`compaction.reserveTokens`** (default 16,384): Pi compacts once the context passes
+  `window − reserve`, i.e. at 16K on a 32K model, so `pi-local` gets ~15K of conversation
+  before the first summary. No CLI flag or env var: settings.json only (user or project).
+- **`mode-router.ts`** used to "restore" a cloud model over one chosen on the command line,
+  because Pi fires no `model_select` for `--model`. It now treats `--model ollama/…` as a manual
+  pick. A session that merely *ended* on a local model still returns to cloud when resumed.
+- A model's `contextWindow` in `models.json` only tells Pi when to compact. The real window is
+  Ollama's `num_ctx` (Modelfile), so use a variant with an explicit `num_ctx`.
+- `qwen3.5` thinks by default while `models.json` marks it `reasoning: false`; `pi-local` passes
+  `--thinking off`. Without extensions there is no permission system, so Pi prompts before
+  `bash`, `edit` and `write`.
+
+Options: `pi-local --help`. Script listed in `local_bin/CLAUDE.md`.
+
 ## Terminal title → herdr tab name
 
 `extensions/tab-title.ts` (auto-discovered, no `settings.json` entry) sets the terminal title to

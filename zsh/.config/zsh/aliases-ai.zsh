@@ -101,12 +101,22 @@ alias ccd='cc-deepseek'
 # floor that stalled the Whisper queue for hours); deny rules still apply.
 # Flag goes LAST so it never swallows a prompt argument (per pi-permission-system docs).
 # Subcommands (update/list/config/auth/mcp/install/...) don't take --auto-approve,
-# so they run bare.
+# so they run bare. -ne/--no-extensions launches too: the extension that owns
+# the flag isn't loaded there.
 pi() {
   case "${1:-}" in
     install|remove|uninstall|update|list|config|auth|mcp|--help|-h|--version|-V)
       command pi "$@" ;;
     *)
-      command pi "$@" --auto-approve ;;
+      # -ne / --no-extensions: permission extension isn't loaded, so the flag is unknown
+      case " $* " in
+        *" -ne "*|*" --no-extensions "*) command pi "$@" ;;
+        *) command pi "$@" --auto-approve ;;
+      esac ;;
   esac
 }
+
+# Local-model Pi, lean context (~1.4K tokens instead of ~26K) on an Ollama model.
+# `pil [model] [pi options]` — see `pi-local --help`. A script, so the pi() wrapper
+# and its --auto-approve do not apply.
+alias pil='pi-local'

@@ -1,0 +1,131 @@
+#!/bin/bash
+# pi-local — run Pi on a local Ollama model with a lean context.
+#
+# Full Pi sends ~26K tokens of system prompt and 36 tool schemas before the first
+# prompt (measured 2026-12-19). On a 32K-context local model that left nothing to
+# answer with: one word, then `stopReason: length`. Auto-compaction cannot help,
+# because none of it is conversation. This launcher sends ~1.4K tokens instead.
+#
+# Usage:
+#   pi-local [model] [pi options]     `pil` is the short alias
+#   pi-local --list                   models installed in Ollama
+#   pi-local --dry-run [options]      print the pi command instead of running it
+#
+#   model    Ollama tag. Default $PI_LOCAL_MODEL or qwen3.5-32k:latest. Given as the
+#            first argument, as `--model <tag>`, or as a bare installed tag before
+#            any prompt (`pi-local --rules llama3.1:8b`).
+#   --rules  also load AGENTS.md / CLAUDE.md: the hard rules (credentials, PII,
+#            git sync). Costs ~10K tokens more, leaving ~5K of a 32K window.
+#
+# Everything else is passed to pi after the defaults, so a later option wins:
+#   pi-local --thinking low    pi-local -c    pi-local -p "…"
+# Tool set: PI_LOCAL_TOOLS=read,bash,edit,write (default). Empty or `none` for no
+# tools. A -t / --tools / -nt of your own replaces the default.
+#
+# What it turns off, and what each costs in full Pi:
+#   -ne  extensions      ~22K tokens of injected context. Also mode-router, which
+#                        swaps a local model chosen on the command line for a
+#                        cloud one at session start.
+#   -ns  skills          the skills list in the system prompt
+#   -np  prompt templates
+#   -nc  context files   (unless --rules)
+#   -t   four tools      all 36 schemas cost ~9K tokens
+#   --thinking off       qwen3.5 thinks by default while models.json marks it
+#                        reasoning: false, so Pi did not account for the thinking.
+#
+# No extensions means no permission system: Pi prompts before bash, edit and
+# write, as it does by default.
+#
+# A model's contextWindow in models.json only tells Pi when to compact. The real
+# window is Ollama's num_ctx, set in the model's Modelfile, so use a variant with
+# an explicit num_ctx that fits in VRAM (qwen3.5-32k has num_ctx 32768).
+
+set -euo pipefail
+
+default_model="${PI_LOCAL_MODEL:-qwen3.5-32k:latest}"
+tools="${PI_LOCAL_TOOLS-read,bash,edit,write}"
+model=""
+rules=0
+dry_run=0
+pass=()
+
+# The first argument is the model unless it is an option.
+if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+  model="$1"
+  shift
+fi
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --help|-h)
+      sed -n '/^# pi-local/,/^$/p' "$0" | sed '$d; s/^#//; s/^ //'
+      exit
+      ;;
+    --list)
+      ollama list
+      exit
+      ;;
+    --rules)
+      rules=1
+      ;;
+    --dry-run)
+      dry_run=1
+      ;;
+    --model)
+      [ $# -ge 2 ] || { echo "pi-local: --model needs a tag" >&2; exit 2; }
+      model="$2"
+      shift
+      ;;
+    *)
+      pass+=("$1")
+      ;;
+  esac
+  shift
+done
+
+# A bare tag after the options is the model too (`pi-local --rules llama3.1:8b`):
+# the first passthrough word, when it is an installed model. A prompt never is.
+if [ -z "$model" ] && [ ${#pass[@]} -gt 0 ] && [[ "${pass[0]}" != -* && "${pass[0]}" != *[$' \t']* ]] \
+   && ollama show "${pass[0]}" >/dev/null 2>&1; then
+  model="${pass[0]}"
+  pass=("${pass[@]:1}")
+fi
+model="${model:-$default_model}"
+
+# Looks like a tag but is not installed: say so, rather than let pi take it as a prompt.
+if [ ${#pass[@]} -gt 0 ] && [[ "${pass[0]}" == *:* && "${pass[0]}" != -* && "${pass[0]}" != *[$' \t']* ]] \
+   && ! ollama show "${pass[0]}" >/dev/null 2>&1; then
+  echo "pi-local: '${pass[0]}' is not an installed model; pi gets it as a prompt" >&2
+fi
+
+# True when the passthrough options already contain an option, so its default is dropped.
+has() {
+  local a
+  for a in "${pass[@]}"; do
+    [ "$a" = "$1" ] && return 0
+    [[ "$a" == "$1="* ]] && return 0
+  done
+  return 1
+}
+
+cmd=(pi --provider ollama --model "$model" -ne -ns -np)
+[ "$rules" = 1 ] || cmd+=(-nc)
+if ! has -t && ! has --tools && ! has -nt && ! has --no-tools; then
+  if [ -z "$tools" ] || [ "$tools" = none ]; then cmd+=(-nt); else cmd+=(-t "$tools"); fi
+fi
+has --thinking || cmd+=(--thinking off)
+cmd+=("${pass[@]}")
+
+if [ "$dry_run" = 1 ]; then
+  printf '%q ' "${cmd[@]}"
+  echo
+  exit
+fi
+
+if ! ollama show "$model" >/dev/null 2>&1; then
+  echo "pi-local: '$model' is not installed in Ollama" >&2
+  ollama list >&2
+  exit 1
+fi
+
+exec "${cmd[@]}"
