@@ -166,7 +166,7 @@ Ctrl+2                          # DeepSeek V4.1 Flash (cheap paid) — alternati
 Ctrl+3                          # DeepSeek V4 Pro (paid) — special occasions
 Ctrl+4                          # GLM-5.3-Highspeed (z.ai, $0) — strong reasoning
 Ctrl+5                          # Kimi K2.8 1M (subscription, $0) — biggest context
-Ctrl+6                          # GLM-5.3 flagship (z.ai, paid) — when Highspeed isn't enough
+Ctrl+6                          # GLM-5.4 flagship (z.ai Coding Plan) — when Flash isn't enough
 Ctrl+7                          # GPT-6.1 Sol (openai-codex, work ChatGPT seat, $0) — 500K ctx
 /tier                           # Show the cost-aware tier ladder (see extensions/model-tiers.ts)
 /quota                          # Copilot quota fallback state; /quota restore|clear

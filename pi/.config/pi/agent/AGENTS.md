@@ -118,7 +118,7 @@ The context-model extension auto-detects project complexity on startup and notes
 | Ctrl+3 | `/pro` | DeepSeek V4 Pro | paid (~$1.32/$3.96 per M) — special occasions, parallel fanout |
 | Ctrl+4 | `/deep` |  GLM-5.3 (z.ai Coding Plan) | $0 (per models.json) — strong reasoning, 1M ctx |
 | Ctrl+5 | `/free` | Kimi K2.8 1M (subscription, `kimi-for-coding`) | $0 — biggest context |
-| Ctrl+6 | `/glm` | GLM-5.3 (z.ai) | paid flagship — when Highspeed quality isn't enough |
+| Ctrl+6 | `/glm` | GLM-5.4 (z.ai) | flagship on the Coding Plan — when Flash quality isn't enough |
 | Ctrl+7 | `/codex` | GPT-6.1 Sol (openai-codex) | $0 — work ChatGPT Team/Business seat, 500K ctx |
 | — | `/local` | Llama 3.1 8B (Ollama) | $0 — offline/private |
 | — | `/tier` | show the ladder + active model | — |
@@ -204,6 +204,21 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 - **Reserve `local` for trivial or privacy-bound work** (and all offline/private work).
 - **Reserve premium-paid** (OpenRouter frontier, `zai/glm-5.3` non-highspeed) for cases explicitly needing it.
 
+> ### ⚠ GLM route correction (2026-12-19) — overrides the GLM lines above and below
+>
+> There is **one** z.ai subscription (GLM Coding Pro, valid to 2027-10-18) and **one** key,
+> `pass tokens/zhipu_api_key`. It must be a **Coding Plan key**; a key from the site's
+> "API Keys" page is pay-as-you-go and answers `429 code 1113` ("Insufficient balance").
+>
+> - `zai/…` and `zai-coding-cn/…` are **the same plan** through two addresses
+>   (`api.z.ai/api/coding` and the Chinese one). They share one weekly limit:
+>   `zai-coding-cn` is **not** a separate `$0` pool.
+> - With the plan key, `zai/glm-5.3` runs **on the plan**. The "metered" prices quoted
+>   for it in this file are list prices and do not apply. Lanes stay on `zai/glm-5.3`.
+> - The plan includes `glm-5.4` (probed 2026-12-19). Ctrl+6 / `/glm` uses it. The four
+>   research lanes stay on `glm-5.3` until the credit cost of 5.4 is known.
+> - There is no `glm-5.4-flash` (`code 1211`, unknown model).
+>
 > ### ⚠ GLM entitlement correction (2026-10-17)
 >
 > The z.ai **GLM Coding Pro** (yearly) plan does **not** include `glm-5.3-highspeed`.

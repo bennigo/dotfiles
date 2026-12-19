@@ -10,7 +10,7 @@
  *   deep  Ctrl+4  zai/glm-5.3-flash                  $0 (GLM Coding Plan)
  *   flash Ctrl+2  deepseek/deepseek-flash          ~$0.30/$1.20 per M tok (cheap paid)
  *   pro   Ctrl+3  deepseek/deepseek-v4-pro         ~$1.32/$3.96 per M tok (paid, special occasions)
- *   glm   Ctrl+6  zai/glm-5.3                      $0 (GLM Coding Plan, 1M ctx)
+ *   glm   Ctrl+6  zai/glm-5.4                      $0 (GLM Coding Plan, 1M ctx)
  *   codex Ctrl+7  openai-codex/gpt-6.1-sol         $0 (ChatGPT work seat, 500K ctx)
  *   local /local  ollama/llama3.1:8b               $0 (on-device, offline/private)
  *
@@ -53,7 +53,7 @@
  *   /flash   → DeepSeek V4.1 Flash   (cheap paid workhorse)
  *   /pro     → DeepSeek V4 Pro       (special occasions)
  *   /deep    → GLM-5.3-Highspeed     (free strong reasoning, 1M ctx)
- *   /glm     → GLM-5.3               (paid flagship GLM, Ctrl+6)
+ *   /glm     → GLM-5.4               (flagship GLM on the Coding Plan, Ctrl+6)
  *   /free    → Kimi K2.8 (1M)        (free subscription, biggest context)
  *   /codex   → GPT-6.1 Sol (Codex)   (ChatGPT work seat, Ctrl+7)
  *   /std     → GPT-6.3 Astra         (back to default)
@@ -132,8 +132,8 @@ const TIERS: Tier[] = [
     key: "glm",
     shortcut: "ctrl+6",
     provider: "zai",
-    id: "glm-5.3",
-    label: "GLM-5.3",
+    id: "glm-5.4",
+    label: "GLM-5.4",
     cost: "$0 (GLM Coding Plan)",
     paid: false,
     blurb: "Flagship GLM — when Flash quality isn't enough",
@@ -182,6 +182,7 @@ const PAID_PROVIDERS = new Set([
 // Exceptions: free-tier models on otherwise-paid providers (per models.json cost=0).
 const FREE_MODEL_OVERRIDES = new Set([
   "zai/glm-5.3",
+  "zai/glm-5.4",
   "zai/glm-5.3-flash",
   "zai/glm-5.3-highspeed",
 ]);
