@@ -88,8 +88,9 @@ copy() {
 }
 
 if ! reachable; then
-    echo "gogn-sync-imo: $SRC not reachable" >&2
-    exit 0
+    # 75 (EX_TEMPFAIL): the unit retries in 30 min (RestartForceExitStatus=75)
+    echo "gogn-sync-imo: $SRC not reachable, retrying later" >&2
+    exit 75
 fi
 
 copy hytrodata

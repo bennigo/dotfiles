@@ -82,7 +82,7 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | Script | Purpose |
 |--------|---------|
 | `claude-notify` | Forward Claude Code notification hooks to Mako via notify-send |
-| `claude-statusline` | `statusLine` command in `~/.claude/settings.json`: model, directory, output style, then prompt cache state (`cache 97% 42m`; yellow `cache cold, 1 miss: ttl_expired_5m`). Passes its input on to `claude-summary-guard --record`. Called by repo path, not via `~/.local/bin` |
+| `claude-statusline` | `statusLine` command in `~/.claude/settings.json`: model, directory, output style, then prompt cache state (`cache 97% 42m`; yellow `cache cold, 1 miss: ttl_expired_5m`). Passes its input on to `claude-summary-guard --record`. Called by repo path, not via `~/.local/bin` (listed in `local_bin/.stow-local-ignore`) |
 | `claude-summary-guard` | Hooks (UserPromptSubmit, PreCompact) + `--record` from the statusLine: nudges `/session-summary --auto` at ~80% context, blocks the first auto-compact once if no summary was written. See `claude-code/CLAUDE.md` |
 | `herdr-tab-namer` | `herdr-tab-namer.service` (socket `events.subscribe`): keeps every tab label `"<position>. <name>"`. Position = what `prefix+1..9` reaches — **not** herdr's `tab.number`, a stable id never reused after close/move. Name = yours if you renamed the tab, else automatic (agent → `claude·<conversation title>` (Claude Code sets the terminal title to the topic) or `pi·<topic>` (pi extension `tab-title.ts`: session `/name`, else first prompt), cut at 34 chars; else foreground program; idle shell → cwd basename or `zsh`). Rename a tab to nothing/a number to give it back to auto-naming. `--once` (`prefix+alt+n`), `--dry-run`. Replaced `herdr-renumber-tabs` (2026-12-08), which used `tab.number` and so mislabelled tabs. `herdr-remote-control` / `herdr-harpoon` match labels without the prefix |
 | `herdr-ws-sort` | `prefix+alt+s`: move the 9 most-recently-used workspaces (`~/.cache/herdr/ws-history`) into slots 1–9 for `prefix+shift+1..9`, keeping their relative order. On demand only. `--dry-run`, `-n N` |
@@ -115,7 +115,7 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | Script | Purpose |
 |--------|---------|
 | `backup-claude-sessions` | Restic backup of session transcripts (`.claude/projects`, `.pi-sessions`, `shell-snapshots`, `history.jsonl`) to Google Drive. Nightly via `backup-claude-sessions.timer`. Requires `pass show restic/ai-sessions` + rclone `bgovedur:` remote. |
-| `gogn-sync-imo` | Additive sync of `hytrodata`, `sildata`, `tremdata` from `/mnt_data` to the gogn drive. **Never `--delete`**: gogn holds years the servers have pruned; changed files go to `<dataset>/.rsync-replaced/<date>/`. Default = current year (via `gogn-sync-imo.timer`), `--full` = everything (hours), `sildata` year by year with the newest first; `--years 2018-` or `--years 2001-2001` limits it. Stops with rc 1 and a notification if `/mnt_data` or the drive disappears mid-run (a USB drop remounts gogn as a new device). Logs in `~/.local/state/gogn-sync-imo/`. |
+| `gogn-sync-imo` | Additive sync of `hytrodata`, `sildata`, `tremdata` from `/mnt_data` to the gogn drive. **Never `--delete`**: gogn holds years the servers have pruned; changed files go to `<dataset>/.rsync-replaced/<date>/`. Default = current year (via `gogn-sync-imo.timer`), `--full` = everything (hours), `sildata` year by year with the newest first; `--years 2018-` or `--years 2001-2001` limits it. Stops with rc 1 and a notification if `/mnt_data` or the drive disappears mid-run (a USB drop remounts gogn as a new device). If `/mnt_data` is unreachable at start it exits 75, so the unit's `RestartForceExitStatus=75` retries after `RestartSec=30min`. Logs in `~/.local/state/gogn-sync-imo/`. |
 
 ## Dependencies
 
@@ -144,6 +144,12 @@ Core dependencies used across multiple scripts:
 2. Make executable: `chmod +x local_bin/.local/bin/your-script`
 3. Redeploy: `stow -R local_bin`
 4. If it has new dependencies, note them above
+
+Edit the repo file, never the deployed path. An editor that saves by rename replaces the
+stow link with a real file, and the edit never reaches the repo: `gogn-sync-imo` picked up
+its exit-75 retry that way (2026-11-09) and sat as an uncommitted copy until 2026-12-19.
+When `stow -n local_bin` reports a conflict, `cmp` both copies first and adopt the newer
+one before relinking. `claude-statusline` is deliberately not linked (`.stow-local-ignore`).
 
 ## Cross-References
 
