@@ -100,6 +100,25 @@
           }
         },
         {
+          "id": "qwen3.5-32k:latest",
+          "name": "Qwen 3.5 (Local 32K ctx, Agent ★ fits pi's system prompt)",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 32768,
+          "maxTokens": 4096,
+          "samplingParams": {
+            "reasoning_effort": "none"
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        {
           "id": "qwen3.5:latest",
           "name": "Qwen 3.5 (9.7B Local, Agent ★ tool-capable)",
           "reasoning": false,
