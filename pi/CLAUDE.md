@@ -212,8 +212,21 @@ auto-compaction cannot help: it only trims conversation.
    `window − prompt − 4096`. A model registered with a 4096 window gets a one-token reply, which
    is what the `llama3.1:8b` entry does. `pil` refuses to register a window under 8K.
 
-`compaction.reserveTokens` (default 16,384) decides when Pi summarizes: at 16K on a 32K model,
-so `pil` gets ~15K of conversation first. settings.json only (user or project).
+### Summarizing before the window fills
+
+pi compacts once the context passes `window − reserveTokens` and keeps the last `keepRecentTokens`
+verbatim. Its defaults (16,384 / 20,000) summarize nothing in a 32K window: at the 16K trigger every
+message is still "recent", so the session runs on until the reply is cut short, and the reactive
+compaction that follows keeps 20K and truncates again two turns later. Measured 2026-12-19: the
+first `stopReason: length` came at 29.3K of context.
+
+Each 32K local model therefore has an entry under `compaction.modelOverrides` in `settings.json`:
+reserve 12,288, keep 6,144. pi then summarizes above 20,480 tokens and keeps the last 6,144. With
+~4.8K-token turns that was every third turn, each compaction taking 5–8 s because Ollama still had
+the context cached, and twelve turns went through with no truncated reply. The 9B model's summaries
+follow pi's structured format, about 800 characters. `pil` writes the override when it registers a
+model. Windows under 16K get none: they cannot carry a long task either way. Cloud models keep the
+defaults.
 
 ### What is installed, measured on this GPU (2026-12-19, lean prompt, one tool call)
 

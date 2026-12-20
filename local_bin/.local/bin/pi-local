@@ -60,12 +60,20 @@
 # simple-options.js), so the reply budget is window - prompt - 4096. A 4096 window
 # therefore gets a one-token reply: such a model is not registered, and pi-local
 # asks for a -32k copy instead.
+#
+# Summarizing before the window fills. pi compacts once the context passes
+# window - reserveTokens and keeps the last keepRecentTokens verbatim. Its defaults
+# (16384 / 20000) summarize nothing in a 32K window: at the 16K trigger every message
+# is still "recent", so the session runs on until the reply is cut short. pil gives
+# each registered model thresholds that fit its window (compaction.modelOverrides in
+# settings.json): for 32K, summarize above 20,480 tokens and keep the last 6,144.
 
 set -euo pipefail
 
 default_model="${PI_LOCAL_MODEL:-nemotron-3.5-bolt-e4b-32k:latest}"
 tools="${PI_LOCAL_TOOLS-read,bash,edit,write}"
 models_json="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/models.json"
+settings_json="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json"
 register_template="qwen3.5-32k:latest"
 model=""
 rules=0
@@ -105,44 +113,80 @@ list_models() {
   echo "  registers a model with an explicit num_ctx the first time it is launched."
 }
 
-# Register a model in pi's models.json by copying an existing entry. Weights are not
-# involved: this only tells pi the model's window and sampling defaults.
+# Register a model in pi's models.json by copying an existing entry, and give it
+# summarization thresholds that fit its window in settings.json. Weights are not
+# involved: this only tells pi the model's window, sampling defaults and when to compact.
 register() { # template id, model, name, window, max tokens
-  python3 - "$models_json" "$@" <<'PY'
+  python3 - "$models_json" "$settings_json" "$@" <<'PY'
 import copy, json, os, sys, tempfile
-path = os.path.realpath(sys.argv[1])  # through the stow symlink
-template_id, model_id, name, window, max_tokens = sys.argv[2:7]
-max_tokens = int(max_tokens)
-text = open(path).read()
+
+models_path = os.path.realpath(sys.argv[1])  # through the stow symlink
+settings_path = os.path.realpath(sys.argv[2])
+template_id, model_id, name, window, max_tokens = sys.argv[3:8]
+window, max_tokens = int(window), int(max_tokens)
+
+
+def write(path, text):
+    """Write atomically, keeping the file's mode. The caller has parsed `text` already."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + os.path.basename(path) + ".")
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o600)
+    os.replace(tmp, path)
+
+
+# 1. models.json: an entry copied from the template's shape.
+text = open(models_path).read()
 models = json.loads(text)["providers"]["ollama"]["models"]
 ids = [m.get("id") for m in models]
 if model_id in ids:
-    print("already registered: %s" % model_id)
+    print("pi-local: %s already in models.json" % model_id)
+else:
+    if template_id not in ids:
+        template_id = ids[0]
+    i = text.index('"%s"' % template_id)
+    s = text.rfind("{", 0, i)
+    depth = 0
+    for j in range(s, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[j], 0)
+        if depth == 0:
+            break
+    entry = json.loads(text[s:j + 1])
+    entry.update(id=model_id, name=name, contextWindow=window, maxTokens=max_tokens)
+    first_field = text[s + 1:text.index("\n", s + 1)]
+    indent = " " * (len(first_field) - len(first_field.lstrip(" ")) - 2)
+    body = json.dumps(entry, indent=2, ensure_ascii=False)
+    indented = "\n".join((indent + line) if line else line for line in body.split("\n"))
+    new_text = text[:j + 1] + ",\n\n" + indented + text[j + 1:]
+    if len(json.loads(new_text)["providers"]["ollama"]["models"]) != len(models) + 1:
+        sys.exit("models.json: unexpected model count after insert; nothing written")
+    write(models_path, new_text)
+    print("pi-local: registered %s in models.json (contextWindow %d, maxTokens %d)" % (model_id, window, max_tokens))
+
+# 2. settings.json: when to summarize, for a window pi's defaults cannot handle.
+#    pi compacts once the context passes window - reserveTokens, and keeps the last
+#    keepRecentTokens verbatim. Its defaults (16384 / 20000) summarize nothing in a 32K
+#    window: at the 16K trigger every message is still "recent", so the session runs on
+#    until the reply is cut short. Reserve pi's 4096-token margin plus room for a full
+#    reply and one step of tool output, and keep about a fifth of the window verbatim.
+if window < 16384:
+    sys.exit()  # too small to carry a long task: thresholds would only make it worse
+text = open(settings_path).read() if os.path.exists(settings_path) else "{}\n"
+data = json.loads(text)
+key = "ollama/" + model_id
+overrides = data.setdefault("compaction", {}).setdefault("modelOverrides", {})
+if key in overrides:
     sys.exit()
-if template_id not in ids:
-    template_id = ids[0]
-i = text.index('"%s"' % template_id)
-s = text.rfind("{", 0, i)
-depth = 0
-for j in range(s, len(text)):
-    depth += {"{": 1, "}": -1}.get(text[j], 0)
-    if depth == 0:
-        break
-entry = json.loads(text[s:j + 1])
-entry.update(id=model_id, name=name, contextWindow=int(window), maxTokens=max_tokens)
-first_field = text[s + 1:text.index("\n", s + 1)]
-indent = " " * (len(first_field) - len(first_field.lstrip(" ")) - 2)
-body = json.dumps(entry, indent=2, ensure_ascii=False)
-indented = "\n".join((indent + line) if line else line for line in body.split("\n"))
-new_text = text[:j + 1] + ",\n\n" + indented + text[j + 1:]
-if len(json.loads(new_text)["providers"]["ollama"]["models"]) != len(models) + 1:
-    sys.exit("models.json: unexpected model count after insert; nothing written")
-fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".models.json.")
-with os.fdopen(fd, "w") as f:
-    f.write(new_text)
-os.chmod(tmp, os.stat(path).st_mode & 0o777)
-os.replace(tmp, path)
-print("pi-local: registered %s in models.json (contextWindow %s, maxTokens %d)" % (model_id, window, max_tokens))
+reply_room = min(2 * max_tokens, window // 4)
+overrides[key] = {
+    "reserveTokens": 4096 + reply_room,
+    "keepRecentTokens": max(1024, (window // 5 // 1024) * 1024),
+}
+write(settings_path, json.dumps(data, indent=2) + "\n")
+print(
+    "pi-local: %s summarizes above %d tokens, keeping the last %d (settings.json)"
+    % (model_id, window - overrides[key]["reserveTokens"], overrides[key]["keepRecentTokens"])
+)
 PY
 }
 

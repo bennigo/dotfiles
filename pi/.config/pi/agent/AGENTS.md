@@ -194,7 +194,7 @@ model here. **Only tool-capable models can drive Pi's agent loop:**
 Removed 2026-12-19 as superseded: `hermes3:8b`, `qwen3:8b`, `llama3.2:3b`, `ornith-16k`,
 `dolphin-llama3:8b`, `moondream`, `deepseek-coder-v2:16b`.
 
-Three things decide whether a local model works in Pi, and `pil` handles all three:
+Four things decide whether a local model works in Pi, and `pil` handles all four:
 
 1. **Ollama's real window.** A model with no Modelfile `num_ctx` runs at Ollama's default, 4096
    tokens here, whatever `ollama show` advertises. `pil --ctx MODEL` makes a `-32k` copy.
@@ -205,6 +205,11 @@ Three things decide whether a local model works in Pi, and `pil` handles all thr
    `llama3.1:8b` entry does exactly that, so **`fallback-worker` cannot answer in Pi as
    configured**; a subagent also carries the full Pi prompt, which no local model on this GPU
    can hold.
+4. **When Pi summarizes.** pi compacts above `window - reserveTokens` and keeps the last
+   `keepRecentTokens` verbatim. The defaults (16,384 / 20,000) never fire usefully in a 32K
+   window, so replies get cut short instead of summarized. Each 32K local model has a
+   `compaction.modelOverrides` entry in `settings.json` (summarize above 20,480, keep 6,144);
+   `pil` adds it on registration.
 
 ## Token-Cost Policy (non-subscription optimization)
 

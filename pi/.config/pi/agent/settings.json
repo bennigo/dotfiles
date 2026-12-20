@@ -59,8 +59,36 @@
     "{\"source\":\"npm:@narumitw/pi-plan-mode\",\"scope\":\"user\"}": "0.67.0",
     "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.7.0",
     "{\"source\":\"npm:@narumitw/pi-usage\",\"scope\":\"user\"}": "0.71.4",
-    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "53.0.0",
+    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "54.1.0",
     "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.10.0",
     "{\"source\":\"npm:pi-cache-optimizer\",\"scope\":\"user\"}": "2.10.13"
+  },
+  "compaction": {
+    "modelOverrides": {
+      "ollama/nemotron-3.5-bolt-e4b-32k:latest": {
+        "reserveTokens": 12288,
+        "keepRecentTokens": 6144
+      },
+      "ollama/qwen3.5-32k:latest": {
+        "reserveTokens": 12288,
+        "keepRecentTokens": 6144
+      },
+      "ollama/ornith-1.5-32k:latest": {
+        "reserveTokens": 12288,
+        "keepRecentTokens": 6144
+      },
+      "ollama/robit/ornith-1.5-obliterated-32k:latest": {
+        "reserveTokens": 12288,
+        "keepRecentTokens": 6144
+      },
+      "ollama/gemma-4-e4b-heretic-32k:latest": {
+        "reserveTokens": 12288,
+        "keepRecentTokens": 6144
+      },
+      "ollama/mimo-v2.6-32k:latest": {
+        "reserveTokens": 12288,
+        "keepRecentTokens": 6144
+      }
+    }
   }
 }
