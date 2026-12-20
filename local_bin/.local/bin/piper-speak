@@ -4,7 +4,7 @@
 #   printf %s "$DATA" | piper-speak <voice> <rate>
 #   voice  piper model name in ~/.local/share/piper, e.g. is_IS-ugla-medium
 #   rate   speechd rate + 100 (0..200, 100 = normal) — mapped to 2^((rate-100)/100)
-# Text on stdin, audio straight to PipeWire. exec keeps one process group so
+# Text on stdin (Icelandic normalized by `read-aloud --normalize`), audio straight to PipeWire. exec keeps one process group so
 # speech-dispatcher's stop (kill) silences piper and the player together.
 set -euo pipefail
 DIR="${XDG_DATA_HOME:-$HOME/.local/share}/piper"
@@ -13,5 +13,16 @@ MODEL="$DIR/${1:-is_IS-ugla-medium}.onnx"
 SR=$(jq -r '.audio.sample_rate // 22050' "$MODEL.json" 2>/dev/null || echo 22050)
 LS=$(awk -v r="${2:-100}" 'BEGIN { printf "%.3f", 1 / (2 ^ ((r - 100) / 100)) }')
 PIPER="${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools/piper-tts/bin/piper"
-"$PIPER" -m "$MODEL" --length-scale "$LS" --output-raw 2>/dev/null |
+EXTRA=()
+if [[ "$(basename "$MODEL")" == is_* ]]; then
+    # Same as read-aloud: Icelandic normalization (abbreviations, dates, ordinals,
+    # declined units — Miðeind tokenizer) and its A/B-chosen prosody.
+    FILTER=("$HOME/.local/bin/read-aloud" --normalize)
+    LS=$(awk -v l="$LS" 'BEGIN { printf "%.3f", l * 1.08 }')
+    EXTRA=(--noise-w-scale 0.9)
+else
+    FILTER=(cat)
+fi
+"${FILTER[@]}" |
+    "$PIPER" -m "$MODEL" --length-scale "$LS" "${EXTRA[@]}" --sentence-silence 0.35 --output-raw 2>/dev/null |
     pw-play --raw --rate "$SR" --channels 1 --format s16 -

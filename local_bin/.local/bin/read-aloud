@@ -27,6 +27,7 @@ Usage: read-aloud [options] [file]
   --fg              stay in the foreground (debugging)
   --pause           pause / resume (toggle)
   --stop            stop reading
+  --normalize       filter: Icelandic stdin → normalized, one sentence per line (used by piper-speak)
 Running it while it is already reading stops the current reading (toggle).
 
 Env: READ_ALOUD_MODEL (claude-haiku-5-5), READ_ALOUD_LOCAL_MODEL (qwen3.5:latest),
@@ -519,6 +520,10 @@ def pause() -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--normalize"]:  # filter for piper-speak: stdin → one spoken sentence per line
+        for par in paragraphs(sys.stdin.read()):
+            print("\n".join(sentences_is(par)))
+        return 0
     o = {"to": os.environ.get("READ_ALOUD_TO", "en"), "lang": "auto",
          "voice": os.environ.get("READ_ALOUD_VOICE", "ugla"),
          "en-voice": os.environ.get("READ_ALOUD_EN_VOICE", "lessac"),
