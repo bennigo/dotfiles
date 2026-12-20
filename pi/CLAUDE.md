@@ -168,7 +168,10 @@ Ctrl+4                          # GLM-5.3-Highspeed (z.ai, $0) — strong reason
 Ctrl+5                          # Kimi K2.8 1M (subscription, $0) — biggest context
 Ctrl+6                          # GLM-5.4 flagship (z.ai Coding Plan) — when Flash isn't enough
 Ctrl+7                          # GPT-6.1 Sol (openai-codex, work ChatGPT seat, $0) — 500K ctx
+Ctrl+0                          # Nemotron 3.5 Bolt (Ollama, 32K ctx) — default local model, on-device
+Ctrl+8 / Ctrl+9                 # Next / previous local model (extensions/local-models.ts)
 /tier                           # Show the cost-aware tier ladder (see extensions/model-tiers.ts)
+/locals                         # Local models: window, memory, speed and what each is for
 /quota                          # Copilot quota fallback state; /quota restore|clear
                                 #   (auto-switches to DeepSeek Flash on Copilot 402/429)
 /tree                           # Navigate session branch tree
@@ -231,6 +234,11 @@ so `pil` gets ~15K of conversation first. settings.json only (user or project).
   not support tools`); `pil` starts it chat only. `PI_LOCAL_TOOLS= pil <model>` forces chat only.
 - While a 7 GB model is still resident, Ollama can squeeze the next model's context instead of
   evicting it, and the first prompt fails. `pil` stops other loaded chat models before launching.
+- `extensions/local-models.ts`: `Ctrl+8` / `Ctrl+9` cycle the local models that are ready (chat,
+  a real window, registered). `/locals` prints window, memory, speed and use for each, read from
+  the "Model Inventory" table in `ollama/README.md`, so there is one copy of that documentation.
+  `Ctrl+0` / `/local` (model-tiers) is the default local model. `pil` loads this extension too;
+  it costs no context (measured: 1,380 tokens with and without).
 - `mode-router.ts` treats `--model ollama/…` as a manual pick (it used to restore a cloud model
   over it). Its local list holds only registered models with a real window.
 - `fallback-worker` still names `ollama/llama3.1:8b`, whose 4096 entry gives a one-token reply,

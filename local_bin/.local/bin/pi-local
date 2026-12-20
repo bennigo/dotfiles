@@ -257,6 +257,10 @@ has() {
 }
 
 cmd=(pi --provider ollama --model "$model" -ne -ns -np)
+# Bring the local-model switcher along: /locals and Ctrl+8 / Ctrl+9 work in a lean session
+# too. An explicit -e loads despite -ne.
+locals_ext="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/local-models.ts"
+[ -r "$locals_ext" ] && cmd+=(-e "$locals_ext")
 [ "$rules" = 1 ] || cmd+=(-nc)
 if has -t || has --tools || has -nt || has --no-tools; then
   : # the caller's tool options go through untouched

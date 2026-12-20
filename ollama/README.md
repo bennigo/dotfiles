@@ -32,7 +32,8 @@ stow ollama
 
 Measured 2026-12-19 on the RTX 2000 Ada (8 GB). A model runs at Ollama's default window of 4096
 tokens unless its Modelfile sets `num_ctx`; the `-32k` and `-8k` names are copies with an explicit
-window (`pil --ctx MODEL` makes one, sharing the weights).
+window (`pil --ctx MODEL` makes one, sharing the weights). Pi's `/locals` reads this table:
+keep each row as `| `model` | in use | category | use |`.
 
 | Model | In use | Category | Use |
 |-------|--------|----------|-----|
@@ -42,8 +43,8 @@ window (`pil --ctx MODEL` makes one, sharing the weights).
 | `ornith-1.5-32k` | 7.3 GB, 16% on CPU | Agent, reasoning | Agentic coding, images; 28 tok/s |
 | `robit/ornith-1.5-obliterated-32k` | 7.3 GB, 16% on CPU | Unrestricted | Abliterated Ornith 1.5; 27 tok/s |
 | `mimo-v2.6-32k` | 7.3 GB, 16% on CPU | Everyday assistant | Needs thinking on: it invents tool calls otherwise |
-| `granite4.2-8k` | 6.6 GB, all GPU | Light general | 8K window; 33 tok/s |
-| `llama3.1-8k` | 5.3 GB, all GPU | Light chat | 8K window; 32 tok/s |
+| `granite4.2-8k` | 6.6 GB, all GPU | Light general | Light general work; 33 tok/s |
+| `llama3.1-8k` | 5.3 GB, all GPU | Light chat | Chat and small tasks; 32 tok/s |
 | `deepseek-r1:8b` | 5.2 GB | Reasoning | Math, logic, step-by-step (`ai-reason`) |
 | `qwen2.5-coder:7b` | 4.7 GB | Coding | Autocomplete only: calls tools badly |
 | `qwen3-embedding:0.6b` | 639 MB | Embeddings | Multilingual, 32K chunks; needs a re-index before it replaces mxbai |

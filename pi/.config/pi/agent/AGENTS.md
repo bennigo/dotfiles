@@ -121,7 +121,7 @@ The context-model extension auto-detects project complexity on startup and notes
 | Ctrl+5 | `/free` | Kimi K2.8 1M (subscription, `kimi-for-coding`) | $0 — biggest context |
 | Ctrl+6 | `/glm` | GLM-5.4 (z.ai) | flagship on the Coding Plan — when Flash quality isn't enough |
 | Ctrl+7 | `/codex` | GPT-6.1 Sol (openai-codex) | $0 — work ChatGPT Team/Business seat, 500K ctx |
-| — | `/local` | Llama 3.1 8B (Ollama) | $0 — offline/private |
+| Ctrl+0 | `/local` | Nemotron 3.5 Bolt (Ollama, 32K ctx): default local model. `Ctrl+8` / `Ctrl+9` cycle the other local models, `/locals` documents each | $0 — on-device, offline/private |
 | — | `/tier` | show the ladder + active model | — |
 | — | `/quota` | show/clear the quota-fallback state (`restore` / `clear`) | — |
 

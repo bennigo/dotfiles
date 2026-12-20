@@ -162,11 +162,11 @@ const TIERS: Tier[] = [
     key: "local",
     shortcut: "ctrl+0",
     provider: "ollama",
-    id: "qwen3.5:latest",
-    label: "Qwen 3.5 (local)",
+    id: "nemotron-3.5-bolt-e4b-32k:latest",
+    label: "Nemotron 3.5 Bolt (local)",
     cost: "$0 (on-device)",
     paid: false,
-    blurb: "Offline/private — best local quality, confirmed tool-caller",
+    blurb: "Default local model: offline/private, coding agent. Ctrl+8 cycles, /locals lists",
   },
 ];
 
