@@ -10,10 +10,14 @@
 #   pi-local [model] [pi options]     `pil` is the short alias
 #   pi-local --list                   installed models: tools, thinking, window
 #   pi-local --dry-run [options...]   print the pi command instead of running it
+#   pi-local --ctx <model> [name]     make a copy with num_ctx 32768, by default
+#                                      named <model>-32k (PI_LOCAL_CTX=8 for 8K).
+#                                      A fresh pull runs at Ollama's default 4096
+#                                      tokens: too small.
 #
-#   model    Ollama tag. Default $PI_LOCAL_MODEL or qwen3.5-32k:latest. Given as the
-#            first argument, as `--model <tag>`, or as a bare installed tag before
-#            any prompt (`pi-local --rules llama3.1:8b`).
+#   model    Ollama tag. Default $PI_LOCAL_MODEL or nemotron-3.5-bolt-e4b-32k:latest.
+#            Given as the first argument, as `--model <tag>`, or as a bare installed
+#            tag before any prompt (`pi-local --rules llama3.1:8b`).
 #   --rules  also load AGENTS.md / CLAUDE.md: the hard rules (credentials, PII,
 #            git sync). Costs ~10K tokens more, leaving ~5K of a 32K window.
 #
@@ -22,8 +26,8 @@
 #
 # Tools: a model that declares tool support in Ollama gets read, bash, edit and
 # write (PI_LOCAL_TOOLS=read,bash,edit,write is the default set). One that does not
-# (dolphin-llama3, deepseek-coder-v2, moondream) cannot drive the agent loop: Ollama
-# answers 400 "does not support tools". Those start chat only, with a notice. To
+# (embedding models, older fine-tunes such as dolphin-llama3) cannot drive the
+# agent loop: Ollama answers 400 "does not support tools". Those start chat only, with a notice. To
 # force chat only on a model that declares support but calls tools badly
 # (qwen2.5-coder, granite), set PI_LOCAL_TOOLS= (empty). A -t / --tools / -nt of
 # your own replaces all of this.
@@ -41,42 +45,129 @@
 # No extensions means no permission system: Pi prompts before bash, edit and
 # write, as it does by default.
 #
-# The real window is Ollama's num_ctx (Modelfile), else the model's context length.
-# A model's contextWindow in models.json only tells Pi when to compact, so keep the
-# two in agreement (dolphin-llama3:8b has 8192). Use a variant with an explicit
-# num_ctx that fits in VRAM (qwen3.5-32k has num_ctx 32768).
+# The real window is Ollama's num_ctx (Modelfile). Without one Ollama runs a model
+# at its default, 4096 tokens here, whatever `ollama show` advertises. A model's
+# contextWindow in models.json only tells Pi when to compact, so keep the two in
+# agreement. pi-local --ctx makes a copy with num_ctx 32768 (as qwen3.5-32k has).
+#
+# A model also needs an entry in pi's models.json. Without one pi assumes a
+# 4096-token window and no sampling defaults, and the model stops after a few
+# tokens. A model with an explicit num_ctx is registered on first use, by copying
+# the entry of qwen3.5-32k:latest with contextWindow = num_ctx. Nothing is written
+# unless models.json still parses afterwards.
+#
+# pi keeps a 4,096-token safety margin inside the declared window (pi-ai
+# simple-options.js), so the reply budget is window - prompt - 4096. A 4096 window
+# therefore gets a one-token reply: such a model is not registered, and pi-local
+# asks for a -32k copy instead.
 
 set -euo pipefail
 
-default_model="${PI_LOCAL_MODEL:-qwen3.5-32k:latest}"
+default_model="${PI_LOCAL_MODEL:-nemotron-3.5-bolt-e4b-32k:latest}"
 tools="${PI_LOCAL_TOOLS-read,bash,edit,write}"
+models_json="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/models.json"
+register_template="qwen3.5-32k:latest"
 model=""
 rules=0
 dry_run=0
 chat_only=0
 pass=()
 
-# "tools|thinking|window" from `ollama show`: declared capabilities, and the real
-# window (Modelfile num_ctx, else the model's context length).
+# "tools|thinking|embedding|num_ctx|context_length" from `ollama show`. num_ctx is empty
+# unless the model sets it; a fresh pull then runs at Ollama's default window (4096 here).
 model_info() {
   ollama show "$1" 2>/dev/null | awk '
     /^  Capabilities/ { inside = 1; next }
     inside && /^ *$/ { inside = 0 }
     inside && $1 == "tools" { t = "yes" }
     inside && $1 == "thinking" { k = "yes" }
+    inside && $1 == "embedding" { e = "yes" }
     $1 == "num_ctx" { n = $2 }
     /context length/ { c = $3 }
-    END { printf "%s|%s|%s\n", (t == "yes" ? "yes" : "no"), (k == "yes" ? "yes" : "no"), (n == "" ? c : n) }'
+    END { printf "%s|%s|%s|%s|%s\n", (t == "yes" ? "yes" : "no"), (k == "yes" ? "yes" : "no"), (e == "yes" ? "yes" : "no"), n, c }'
 }
 
 list_models() {
-  printf '%-52s %-5s %-8s %s\n' MODEL TOOLS THINKING WINDOW
+  printf '%-50s %-5s %-8s %-8s %s\n' MODEL TOOLS THINKING WINDOW REG
   ollama list 2>/dev/null | tail -n +2 | awk '{print $1}' | while read -r m; do
-    IFS='|' read -r t k w _ <<< "$(model_info "$m")"
-    printf '%-52s %-5s %-8s %s\n' "$m" "${t:-?}" "${k:-?}" "${w:-?}"
+    IFS='|' read -r t k e n c <<< "$(model_info "$m")"
+    [ "$e" = yes ] && t="embed"
+    w="${n:-${c:-?}}"
+    [ -n "$n" ] || w="${w}*"
+    reg=yes
+    { [ -r "$models_json" ] && grep -qF "\"$m\"" "$models_json"; } || reg=NO
+    printf '%-50s %-5s %-8s %-8s %s\n' "${m:0:50}" "${t:-?}" "${k:-?}" "$w" "$reg"
   done
-  echo "window = Modelfile num_ctx, else the model's maximum. Without a num_ctx Ollama shrinks it to fit VRAM."
+  echo "window = Modelfile num_ctx, else the model's maximum; embed = an embedding model, not a chat model."
+  echo "* No num_ctx: Ollama runs it at its default, 4096 tokens here (ollama ps), and the"
+  echo "  GPU may shrink that further. pi-local --ctx MODEL makes a copy with num_ctx 32768."
+  echo "  REG = has an entry in models.json. Without one pi assumes a 4096 window; pi-local"
+  echo "  registers a model with an explicit num_ctx the first time it is launched."
 }
+
+# Register a model in pi's models.json by copying an existing entry. Weights are not
+# involved: this only tells pi the model's window and sampling defaults.
+register() { # template id, model, name, window, max tokens
+  python3 - "$models_json" "$@" <<'PY'
+import copy, json, os, sys, tempfile
+path = os.path.realpath(sys.argv[1])  # through the stow symlink
+template_id, model_id, name, window, max_tokens = sys.argv[2:7]
+max_tokens = int(max_tokens)
+text = open(path).read()
+models = json.loads(text)["providers"]["ollama"]["models"]
+ids = [m.get("id") for m in models]
+if model_id in ids:
+    print("already registered: %s" % model_id)
+    sys.exit()
+if template_id not in ids:
+    template_id = ids[0]
+i = text.index('"%s"' % template_id)
+s = text.rfind("{", 0, i)
+depth = 0
+for j in range(s, len(text)):
+    depth += {"{": 1, "}": -1}.get(text[j], 0)
+    if depth == 0:
+        break
+entry = json.loads(text[s:j + 1])
+entry.update(id=model_id, name=name, contextWindow=int(window), maxTokens=max_tokens)
+first_field = text[s + 1:text.index("\n", s + 1)]
+indent = " " * (len(first_field) - len(first_field.lstrip(" ")) - 2)
+body = json.dumps(entry, indent=2, ensure_ascii=False)
+indented = "\n".join((indent + line) if line else line for line in body.split("\n"))
+new_text = text[:j + 1] + ",\n\n" + indented + text[j + 1:]
+if len(json.loads(new_text)["providers"]["ollama"]["models"]) != len(models) + 1:
+    sys.exit("models.json: unexpected model count after insert; nothing written")
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".models.json.")
+with os.fdopen(fd, "w") as f:
+    f.write(new_text)
+os.chmod(tmp, os.stat(path).st_mode & 0o777)
+os.replace(tmp, path)
+print("pi-local: registered %s in models.json (contextWindow %s, maxTokens %d)" % (model_id, window, max_tokens))
+PY
+}
+
+# --ctx: copy a model with an explicit window. Weights are shared, so it costs no disk.
+# PI_LOCAL_CTX sets the window in K tokens (default 32): a model that needs too much
+# memory at 32K (granite4.2: 11 GB) gets a smaller one.
+if [ "${1:-}" = --ctx ]; then
+  [ $# -ge 2 ] && [ $# -le 3 ] || { echo "pi-local: usage: pi-local --ctx <model> [new name]" >&2; exit 2; }
+  if [ -z "$(ollama show "$2" 2>/dev/null)" ]; then
+    echo "pi-local: '$2' is not installed in Ollama" >&2
+    exit 1
+  fi
+  k="${PI_LOCAL_CTX:-32}"
+  [[ "$k" =~ ^[0-9]+$ ]] || { echo "pi-local: PI_LOCAL_CTX must be a number of K tokens" >&2; exit 2; }
+  if [ -n "${3:-}" ]; then new="$3"; else new="${2%%:*}-${k}k"; fi
+  mf=$(mktemp)
+  printf 'FROM %s\nPARAMETER num_ctx %s\n' "$2" "$((k * 1024))" > "$mf"
+  if ollama create "$new" -f "$mf" >/dev/null 2>&1; then
+    echo "pi-local: created $new from $2 (num_ctx $((k * 1024)))"
+  else
+    echo "pi-local: ollama create $new failed" >&2
+  fi
+  rm "$mf"
+  exit
+fi
 
 # The first argument is the model unless it is an option.
 if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
@@ -132,7 +223,7 @@ first_free_word() {
 }
 
 # A bare tag after the options is the model too (`pi-local --rules llama3.1:8b`,
-# `pi-local -t read,bash hermes3:8b`): the first free word, when it is an installed
+# `pi-local -t read,bash mimo-v2.6:9b`): the first free word, when it is an installed
 # model. A prompt never is.
 tag_like_uninstalled=""
 if [ -z "$model" ] && read -r _i _w <<< "$(first_free_word)"; then
@@ -144,11 +235,16 @@ if [ -z "$model" ] && read -r _i _w <<< "$(first_free_word)"; then
   fi
 fi
 model="${model:-$default_model}"
+# Ollama treats NAME and NAME:latest as one model; models.json and pi match on the
+# exact id. Always use the explicit tag.
+[[ "$model" == *:* ]] || model="$model:latest"
 
-IFS='|' read -r has_tools _has_thinking _window <<< "$(model_info "$model")"
-window="${_window:-}"
+IFS='|' read -r has_tools _has_thinking is_embed num_ctx _ctx_len <<< "$(model_info "$model")"
+window="${num_ctx:-4096}" # no num_ctx: Ollama's default on this machine (ollama ps)
 installed=0
 ollama show "$model" >/dev/null 2>&1 && installed=1
+registered=0
+if [ -r "$models_json" ] && grep -qF "\"$model\"" "$models_json"; then registered=1; fi
 
 # True when the passthrough options already contain an option, so its default is dropped.
 has() {
@@ -181,8 +277,21 @@ notices() {
   fi
   if [ "$installed" = 0 ]; then
     echo "pi-local: '$model' is not installed in Ollama" >&2
+  elif [ "$installed" = 1 ] && [ "$is_embed" = yes ]; then
+    echo "pi-local: $model is an embedding model, not a chat model" >&2
+    exit 1
   elif [ "$chat_only" = 1 ]; then
     echo "pi-local: $model declares no tool support in Ollama: chat only" >&2
+  fi
+  if [ "$installed" = 1 ] && [ -z "$num_ctx" ]; then
+    echo "pi-local: $model sets no num_ctx, so Ollama runs it at $window tokens, and pi's 4096-token margin would leave it a one-token reply; pi-local --ctx $model makes a -32k copy" >&2
+  fi
+  if [ "$installed" = 1 ] && [ "$is_embed" != yes ] && [ "$registered" = 0 ]; then
+    if [[ "$num_ctx" =~ ^[0-9]+$ ]] && [ "$num_ctx" -ge 8192 ] && [ "$num_ctx" -le 65536 ]; then
+      echo "pi-local: $model is not in models.json (pi would assume a 4096 window); it is registered on launch" >&2
+    elif [ -n "$num_ctx" ]; then
+      echo "pi-local: $model is not in models.json and its window ($num_ctx) cannot be registered; pi-local --ctx $model makes a -32k copy" >&2
+    fi
   fi
   if [ "$rules" = 1 ] && [[ "$window" =~ ^[0-9]+$ ]] && [ "$window" -le 16384 ]; then
     echo "pi-local: warning: --rules adds ~10K tokens to a model with a $window-token window" >&2
@@ -207,4 +316,29 @@ if ! ollama show "$model" >/dev/null 2>&1; then
 fi
 
 notices
+# While a big model is still resident, Ollama can squeeze the next model's context instead of
+# evicting it, and the first prompt then fails with stopReason length. Stop other loaded chat
+# models first; embedding models stay, they are small and serve other things.
+while read -r loaded; do
+  [ -n "$loaded" ] || continue
+  [ "$loaded" = "${model:0:${#loaded}}" ] && continue
+  # Read ollama's output to the end: an early awk exit would SIGPIPE ollama, and under
+  # set -e -o pipefail that would end this script.
+  caps=$(ollama show "$loaded" 2>/dev/null | awk '/^  Capabilities/ { inside = 1; next } inside && /^ *$/ { inside = 0 } inside && $1 == "embedding" { e = "embed" } END { print e }' || true)
+  [ "$caps" = embed ] && continue
+  if ollama stop "$loaded" >/dev/null 2>&1; then
+    echo "pi-local: stopped $loaded so $model gets the whole GPU" >&2
+  fi
+done < <(ollama ps 2>/dev/null | tail -n +2 | awk '{print $1}')
+
+# Register a model that has an explicit window but no models.json entry. Without the
+# entry pi assumes 4096 tokens and the model stops after a few tokens. A window past
+# 64K is not realistic on this GPU, and under 8K pi's 4096-token margin leaves almost
+# nothing for the reply: for both, --ctx makes a -32k copy instead.
+if [ "$registered" = 0 ] && [ "$is_embed" != yes ] && [[ "$num_ctx" =~ ^[0-9]+$ ]] && [ "$num_ctx" -ge 8192 ] && [ "$num_ctx" -le 65536 ]; then
+  max=4096
+  [ "$num_ctx" -ge 16384 ] || max=2048
+  register "$register_template" "$model" "$model (local, ${num_ctx}-token window)" "$num_ctx" "$max" \
+    || echo "pi-local: could not register $model in models.json" >&2
+fi
 exec "${cmd[@]}"

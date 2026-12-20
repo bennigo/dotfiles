@@ -181,9 +181,8 @@ Alt+Enter                       # Send follow-up (waits for agent)
 
 ## Local Models (`pi-local`, alias `pil`)
 
-A local model needs a small context to fit 8 GB of VRAM (`qwen3.5-32k`: `num_ctx 32768`), and
-full Pi does not fit in one. Fixed overhead before the first prompt, measured 2026-12-19 with
-`get_session_stats` over RPC:
+A local model needs a small context to fit 8 GB of VRAM, and full Pi does not fit in one. Fixed
+overhead before the first prompt, measured 2026-12-19 with `get_session_stats` over RPC:
 
 | Launch | Tokens | Of a 32K window |
 |---|---|---|
@@ -192,28 +191,53 @@ full Pi does not fit in one. Fixed overhead before the first prompt, measured 20
 | `pi-local --rules` (adds AGENTS.md + CLAUDE.md) | 11,209 | 34% |
 | Full Pi | 26,345 | 80% |
 
-- **Symptom in full Pi:** one word, then `stopReason: length`. Auto-compaction cannot help:
-  it only trims conversation, and the overhead is all system prompt and tool schemas.
-- **`compaction.reserveTokens`** (default 16,384): Pi compacts once the context passes
-  `window − reserve`, i.e. at 16K on a 32K model, so `pi-local` gets ~15K of conversation
-  before the first summary. No CLI flag or env var: settings.json only (user or project).
-- **`mode-router.ts`** used to "restore" a cloud model over one chosen on the command line,
-  because Pi fires no `model_select` for `--model`. It now treats `--model ollama/…` as a manual
-  pick. A session that merely *ended* on a local model still returns to cloud when resumed.
-- A model's `contextWindow` in `models.json` only tells Pi when to compact. The real window is
-  Ollama's `num_ctx` (Modelfile), so use a variant with an explicit `num_ctx`.
-- `qwen3.5` thinks by default while `models.json` marks it `reasoning: false`; `pi-local` passes
-  `--thinking off`. Without extensions there is no permission system, so Pi prompts before
-  `bash`, `edit` and `write`.
+In full Pi that leaves no room to answer (one word, then `stopReason: length`), and
+auto-compaction cannot help: it only trims conversation.
 
-- **Models without tool support** (`dolphin-llama3:8b`, `deepseek-coder-v2:16b`, `moondream`) cannot drive the
-  agent loop: Ollama answers `400 … does not support tools`. `pi-local` reads the capability from `ollama show`
-  and starts them chat only; `pil --list` tabulates tools, thinking and window for every installed model.
-  Declared support is no guarantee (`qwen2.5-coder`, `granite` call tools badly): `PI_LOCAL_TOOLS= pil <model>`
-  forces chat only.
-- A window smaller than the 16K reserve is fine: three turns on an 8K model ran with no compaction. But
-  `models.json` must agree with the real window. `dolphin-llama3:8b` is 8192 in Ollama and 32768 in
-  `models.json`, so Pi lets the context run to 16K while Ollama silently drops the oldest tokens past 8K.
+### Three things decide whether a local model works in Pi
+
+`pil` handles all three; each cost an hour to find.
+
+1. **Ollama's real window.** A model with no Modelfile `num_ctx` runs at Ollama's default, 4096
+   tokens here, whatever `ollama show` advertises. `pil --ctx MODEL [name]` makes a copy with
+   `num_ctx 32768` (`PI_LOCAL_CTX=8` for 8K). Weights are shared, so it costs no disk.
+2. **An entry in `models.json`.** Without one Pi assumes a 4096 window and no sampling defaults,
+   and the model stops after a few tokens. `pil` registers a model with an explicit window on
+   first launch, by copying the entry of `qwen3.5-32k:latest`. Nothing is written unless the file
+   still parses.
+3. **Pi's 4096-token safety margin** (pi-ai `simple-options.js`): the reply budget is
+   `window − prompt − 4096`. A model registered with a 4096 window gets a one-token reply, which
+   is what the `llama3.1:8b` entry does. `pil` refuses to register a window under 8K.
+
+`compaction.reserveTokens` (default 16,384) decides when Pi summarizes: at 16K on a 32K model,
+so `pil` gets ~15K of conversation first. settings.json only (user or project).
+
+### What is installed, measured on this GPU (2026-12-19, lean prompt, one tool call)
+
+| Model | tok/s | In use | Notes |
+|---|---|---|---|
+| `nemotron-3.5-bolt-e4b-32k` | 41 | 3.8 GB, all GPU | **`pil` default.** Coding agent, SQL. No vision |
+| `gemma-4-e4b-heretic-32k` | 44 | 3.3 GB, all GPU | Unrestricted; tool call still works |
+| `qwen3.5-32k` | 28 | 7.3 GB, 16% on CPU | Reads images. A 16K copy is all-GPU but only 8% faster |
+| `ornith-1.5-32k` | 28 | 7.3 GB, 16% on CPU | Agentic coding, reasoning, images |
+| `robit/ornith-1.5-obliterated-32k` | 27 | 7.3 GB, 16% on CPU | Unrestricted |
+| `mimo-v2.6-32k` | — | 7.3 GB, 16% on CPU | **Needs its thinking on.** With it off it calls `bash` just to say "ok". Its entry is `reasoning: true`: `pil mimo-v2.6-32k --thinking low` |
+| `granite4.2-8k` | 33 | 6.6 GB, all GPU | 32K needs 11 GB, so it gets 8K (about a 3K reply budget) |
+| `llama3.1-8k` | 32 | 5.3 GB, all GPU | 8K window: chat and small tasks |
+
+- `pil --list` tabulates tools, thinking, window and registration for every installed model. A
+  `*` window is Ollama's 4096 default.
+- A model that declares no tool support cannot drive the agent loop (Ollama answers `400 … does
+  not support tools`); `pil` starts it chat only. `PI_LOCAL_TOOLS= pil <model>` forces chat only.
+- While a 7 GB model is still resident, Ollama can squeeze the next model's context instead of
+  evicting it, and the first prompt fails. `pil` stops other loaded chat models before launching.
+- `mode-router.ts` treats `--model ollama/…` as a manual pick (it used to restore a cloud model
+  over it). Its local list holds only registered models with a real window.
+- `fallback-worker` still names `ollama/llama3.1:8b`, whose 4096 entry gives a one-token reply,
+  and a subagent carries the full Pi prompt besides. No local model on this GPU can serve that
+  lane; local work belongs in `pil`.
+- Without extensions there is no permission system, so Pi prompts before `bash`, `edit` and
+  `write`.
 
 Options: `pi-local --help`. Script listed in `local_bin/CLAUDE.md`.
 
