@@ -191,12 +191,12 @@ export default function (pi: ExtensionAPI) {
         }
 
         lines.push("To use a discovered model:");
-        lines.push("  1. Add it to models.json if not already there");
-        lines.push("  2. Create or update an agent to use it");
+        lines.push("  1. Launch it with pil <model> (pi-local registers it in models.json)");
+        lines.push("  2. Or add it to models.json yourself and create or update an agent to use it");
         lines.push("  3. Or switch to it interactively: /model");
         lines.push("");
         lines.push(
-          "Already configured models: qwen3.5, qwen2.5-coder:7b, deepseek-coder-v2:16b, deepseek-r1:8b"
+          "Registered local models: see `pil --list`. nemotron-3.5-bolt-e4b-32k, ornith-1.5-32k, qwen3.5-32k, mimo-v2.6-32k, granite4.2-8k, llama3.1-8k, deepseek-r1:8b, qwen2.5-coder:7b"
         );
 
         ctx.ui.notify(
@@ -230,13 +230,15 @@ export default function (pi: ExtensionAPI) {
       lines.push("### Local Models (Ollama)");
       lines.push("| Model | Size | Best For |");
       lines.push("|-------|------|----------|");
-      lines.push("| qwen3.5:latest | 9.7B | General coding, fallback |");
-      lines.push("| qwen2.5-coder:7b | 7.6B | Code-specific tasks |");
-      lines.push("| deepseek-coder-v2:16b | 15.7B | Best local coding |");
-      lines.push("| deepseek-r1:8b | 8.2B | Reasoning tasks |");
+      lines.push("| nemotron-3.5-bolt-e4b-32k | 9B | Coding agent, SQL, tools; pi-local default |");
+      lines.push("| ornith-1.5-32k | 9B | Agentic coding, reasoning, images |");
+      lines.push("| qwen3.5-32k | 9B | General agent, images |");
+      lines.push("| mimo-v2.6-32k | 9B | Everyday assistant; needs thinking on |");
+      lines.push("| qwen2.5-coder:7b | 7.6B | Autocomplete only: calls tools badly |");
+      lines.push("| deepseek-r1:8b | 8.2B | Reasoning |");
       lines.push("");
       lines.push(
-        `Discovered but not configured: ${discoveredOllamaModels.length > 0 ? discoveredOllamaModels.filter((m) => !["qwen3.5:latest", "qwen2.5-coder:7b", "deepseek-coder-v2:16b", "deepseek-r1:8b"].includes(m.id)).length : 0}`
+        `Discovered but not configured: ${discoveredOllamaModels.length > 0 ? discoveredOllamaModels.filter((m) => !["qwen3.5-32k:latest", "qwen2.5-coder:7b", "deepseek-r1:8b"].includes(m.id)).length : 0}`
       );
       lines.push("Run /models-discover to refresh.");
 

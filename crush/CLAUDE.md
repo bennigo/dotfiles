@@ -12,7 +12,7 @@ Installed via npm (`@charmland/crush`), config deployed via stow.
 | GitHub Copilot | OAuth (built-in) | Claude Sonnet 4.6 (large default), Gemini 2.5 Pro (small default), + 20 more |
 | Kimi Code (subscription) | `openai-compat` | K3.1 Pro 256K (`k3.1-pro`), K2.8 1M (`kimi-for-coding`) — `api.kimi.com/coding`, `pass tokens/kimi_code_api_key` |
 | DeepSeek | `openai-compat` | DeepSeek V3 (64K ctx), DeepSeek R1 (64K ctx) |
-| Ollama (local) | `openai-compat` | qwen3.5 (default), qwen2.5-coder:7b, deepseek-r1:8b, qwen3:8b, deepseek-coder-v2:16b, llama3.2:3b, llama3.1:8b |
+| Ollama (local) | `openai-compat` | qwen3.5-32k (default), nemotron-3.5-bolt-e4b-32k, ornith-1.5-32k, qwen2.5-coder:7b, deepseek-r1:8b, llama3.1-8k. Windows are the models' real `num_ctx`; a bare pull runs at Ollama's default 4096 |
 
 ### Adding More Cloud Providers
 

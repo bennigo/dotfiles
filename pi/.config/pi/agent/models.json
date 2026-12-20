@@ -118,6 +118,123 @@
             "cacheWrite": 0
           }
         },
+
+{
+  "id": "granite4.2-8k:latest",
+  "name": "granite4.2-8k:latest (local, 8192-token window)",
+  "reasoning": false,
+  "input": [
+    "text"
+  ],
+  "contextWindow": 8192,
+  "maxTokens": 2048,
+  "samplingParams": {
+    "reasoning_effort": "none"
+  },
+  "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  }
+},
+
+{
+  "id": "mimo-v2.6-32k:latest",
+  "name": "MiMo V2.6 9B (Local 32K ctx; needs thinking on)",
+  "reasoning": true,
+  "input": [
+    "text"
+  ],
+  "contextWindow": 32768,
+  "maxTokens": 4096,
+  "cost": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  }
+},
+
+{
+          "id": "nemotron-3.5-bolt-e4b-32k:latest",
+          "name": "Nemotron 3.5 Bolt E4B (Local 32K ctx, tools, coding, SQL)",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 32768,
+          "maxTokens": 4096,
+          "samplingParams": {
+            "reasoning_effort": "none"
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+
+        {
+          "id": "ornith-1.5-32k:latest",
+          "name": "Ornith 1.5 9B (Local 32K ctx, agentic coding, reasoning)",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 32768,
+          "maxTokens": 4096,
+          "samplingParams": {
+            "reasoning_effort": "none"
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+
+        {
+          "id": "robit/ornith-1.5-obliterated-32k:latest",
+          "name": "Ornith 1.5 9B abliterated (Local 32K ctx, unrestricted)",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 32768,
+          "maxTokens": 4096,
+          "samplingParams": {
+            "reasoning_effort": "none"
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+
+        {
+          "id": "gemma-4-e4b-heretic-32k:latest",
+          "name": "Gemma 4 E4B Heretic (Local 32K ctx, unrestricted)",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 32768,
+          "maxTokens": 4096,
+          "samplingParams": {
+            "reasoning_effort": "none"
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
         {
           "id": "qwen3.5:latest",
           "name": "Qwen 3.5 (9.7B Local, Agent ★ tool-capable)",
@@ -134,23 +251,7 @@
             "cacheWrite": 0
           }
         },
-        {
-          "id": "hermes3:8b",
-          "name": "Hermes 3 8B (Local, Agent ★ function-calling finetune)",
-          "reasoning": false,
-          "input": [
-            "text"
-          ],
-          "contextWindow": 32768,
-          "maxTokens": 4096,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          }
-        },
-        {
+{
           "id": "qwen2.5-coder:7b",
           "name": "Qwen 2.5 Coder 7B (Local, CHAT ONLY — no tool calls)",
           "reasoning": false,
@@ -166,39 +267,7 @@
             "cacheWrite": 0
           }
         },
-        {
-          "id": "deepseek-coder-v2:16b",
-          "name": "DeepSeek Coder V2 16B (Local)",
-          "reasoning": false,
-          "input": [
-            "text"
-          ],
-          "contextWindow": 32768,
-          "maxTokens": 4096,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          }
-        },
-        {
-          "id": "ornith-16k:latest",
-          "name": "Ornith 1.0 9B (Local, 16K cap — CHAT/REASONING ONLY, no tools)",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "contextWindow": 16384,
-          "maxTokens": 8192,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          }
-        },
-        {
+{
           "id": "deepseek-r1:8b",
           "name": "DeepSeek R1 8B (Local, Reasoning)",
           "reasoning": true,
@@ -214,40 +283,7 @@
             "cacheWrite": 0
           }
         },
-        {
-          "id": "moondream:latest",
-          "name": "Moondream (Local, Vision)",
-          "reasoning": false,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 4096,
-          "maxTokens": 2048,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          }
-        },
-        {
-          "id": "dolphin-llama3:8b",
-          "name": "Dolphin 2.9 Llama3 8B (Local, Uncensored)",
-          "reasoning": false,
-          "input": [
-            "text"
-          ],
-          "contextWindow": 32768,
-          "maxTokens": 4096,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          }
-        },
-        {
+{
           "id": "hf.co/OBLITERATUS/gemma-4-E4B-it-OBLITERATED:latest",
           "name": "Gemma 4 E4B Obliterated (Local, Pliny)",
           "reasoning": false,

@@ -114,13 +114,14 @@ alias sat='sat-viewer --inline'        # Show latest comparison image
 alias sat3='sat-viewer --inline 3'     # Show latest 3 images
 alias satall='sat-viewer --inline 8'   # Show latest 8 images
 
-# Ollama model routing aliases (see ~/.dotfiles/ollama/MODEL_ROUTING.md)
+# Ollama model routing aliases (see ~/.dotfiles/ollama/README.md, "Model Routing").
+# The -32k models are copies with an explicit num_ctx: a bare pull runs at 4096 tokens.
 alias ai='ollama run qwen3.5'
-alias ai-fast='ollama run llama3.2:3b'
+alias ai-fast='ollama run nemotron-3.5-bolt-e4b-32k'
 alias ai-code='ollama run qwen2.5-coder:7b'
 alias ai-reason='ollama run deepseek-r1:8b'
-alias ai-heavy='ollama run deepseek-coder-v2:16b'
-alias ai-vision='ollama run moondream'
+alias ai-heavy='ollama run nemotron-3.5-bolt-e4b-32k'
+alias ai-vision='ollama run ornith-1.5-32k'
 ai-translate() {
     local text="$*"
     if [[ -z "$text" ]]; then

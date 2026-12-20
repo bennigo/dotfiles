@@ -174,20 +174,37 @@ Commands: `/private` (toggle on-device mode), `/online` (force cloud + restore),
 
 ## Local Model Reality (benchmarked on RTX 2000 Ada, 8GB)
 
-Tool-calling was benchmarked against Ollama's OpenAI endpoint (what Pi uses). **Only tool-capable models can drive Pi's agent loop:**
+Measured 2026-12-19 with `pil` (`local_bin/pi-local`): lean Pi prompt, one tool call, tokens/s on
+this GPU. Local sessions belong in `pil`; full Pi's ~26K-token prompt does not fit any local
+model here. **Only tool-capable models can drive Pi's agent loop:**
 
-| Local model | Tool calls? | Speed | Role |
-|-------------|-------------|-------|------|
-| `llama3.1:8b` | ✅ yes | ~8s ★ fastest | Primary local agent (offline/private/fallback) |
-| `hermes3:8b` | ✅ yes | ~10s | Secondary — function-calling finetune, good for richer tool schemas |
-| `qwen3.5:latest` | ✅ yes | ~11s | Tertiary local agent |
-| `qwen3:8b` | ✅ yes | ~21s slow | Backup |
-| `granite3.3:8b` | ⚠️ unreliable | ~3s | Fast but drops/empties tool args — chat only, NOT agent loop |
-| `qwen2.5-coder:7b` | ❌ emits raw JSON | — | Chat/completion only — NOT for agent loop |
-| `ornith-16k` (capped) | ❌ no tool template | — | Chat/reasoning only |
-| `deepseek-coder-v2:16b` | ❌ no tool template | — | Chat only + too big (spills VRAM) |
+| Local model | Tool calls? | tok/s | In use at its window | Role |
+|-------------|-------------|-------|----------------------|------|
+| `nemotron-3.5-bolt-e4b-32k` | ✅ yes | 41 | 3.8 GB, all GPU | **Default local agent** (`pil`): coding agent, SQL |
+| `qwen3.5-32k` | ✅ yes | 28 | 7.3 GB, 16% on CPU | General agent, reads images |
+| `ornith-1.5-32k` | ✅ yes | 28 | 7.3 GB, 16% on CPU | Agentic coding, reasoning, images |
+| `gemma-4-e4b-heretic-32k` | ✅ yes | 44 | 3.3 GB, all GPU | Unrestricted (abliterated); tools still work |
+| `robit/ornith-1.5-obliterated-32k` | ✅ yes | 27 | 7.3 GB, 16% on CPU | Unrestricted |
+| `mimo-v2.6-32k` | ⚠️ with thinking off it invents tool calls | — | 7.3 GB, 16% on CPU | Everyday assistant: `pil mimo-v2.6-32k --thinking low` |
+| `granite4.2-8k` | ✅ yes | 33 | 6.6 GB, all GPU | Light general work; 8K window leaves ~3K for the reply |
+| `llama3.1-8k` | ✅ yes | 32 | 5.3 GB, all GPU | 8K window: chat and small tasks only |
+| `qwen2.5-coder:7b` | ❌ emits raw JSON | — | — | Autocomplete only — NOT for agent loop |
+| `deepseek-r1:8b` | reasoning | — | — | `ai-reason`; runs at Ollama's default 4096 |
 
-Ornith was capped to 16K context (`ornith-16k`) to fit 8GB VRAM. Never route agents to the ❌ models.
+Removed 2026-12-19 as superseded: `hermes3:8b`, `qwen3:8b`, `llama3.2:3b`, `ornith-16k`,
+`dolphin-llama3:8b`, `moondream`, `deepseek-coder-v2:16b`.
+
+Three things decide whether a local model works in Pi, and `pil` handles all three:
+
+1. **Ollama's real window.** A model with no Modelfile `num_ctx` runs at Ollama's default, 4096
+   tokens here, whatever `ollama show` advertises. `pil --ctx MODEL` makes a `-32k` copy.
+2. **An entry in `models.json`.** Without one Pi assumes a 4096 window, and the model stops after
+   a few tokens. `pil` registers a model that has an explicit window.
+3. **Pi's 4096-token safety margin** (pi-ai `simple-options.js`): the reply budget is
+   `window - prompt - 4096`. A model registered with a 4096 window gets a one-token reply. The
+   `llama3.1:8b` entry does exactly that, so **`fallback-worker` cannot answer in Pi as
+   configured**; a subagent also carries the full Pi prompt, which no local model on this GPU
+   can hold.
 
 ## Token-Cost Policy (non-subscription optimization)
 
@@ -283,7 +300,7 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 |-------|-------|---------|---------|
 | **worker** | GPT-6.1 Sol (OpenAI Codex, $0) | 500K | Complex implementation, multi-step refactors |
 | **quick-worker** | DeepSeek V4.1 Flash | 1M | Boilerplate, simple changes — very cheap paid |
-| **fallback-worker** | Llama 3.1 8B (local) | 4K | Offline / private / rate-limited work — fastest confirmed local tool-caller (~8s) |
+| **fallback-worker** | Llama 3.1 8B (local) | 4K ⚠️ one-token reply in Pi (see Local Model Reality) | Offline / private / rate-limited work — fastest confirmed local tool-caller (~8s) |
 
 ### Content Enrichment
 

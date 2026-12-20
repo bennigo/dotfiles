@@ -30,41 +30,50 @@ stow ollama
 
 ## Model Inventory
 
-| Model | Size | Category | Use |
-|-------|------|----------|-----|
-| `qwen3.5` | 6.6 GB | General (default) | Chat, analysis, translation |
-| `qwen3:8b` | 5.2 GB | General | Multilingual, function calling |
-| `qwen2.5:7b` | 4.7 GB | General | All-rounder |
-| `llama3.1:8b` | 4.9 GB | General | Meta's workhorse |
-| `llama3.2:3b` | 2.0 GB | Fast | Quick Q&A, drafts |
-| `phi3.5` | 2.2 GB | Lightweight | Resource-constrained tasks |
-| `deepseek-r1:8b` | 5.2 GB | Reasoning | Math, logic, step-by-step |
-| `qwen2.5-coder:7b` | 4.7 GB | Coding | Code gen, review, refactor |
-| `deepseek-coder:6.7b` | 4.1 GB | Coding | Legacy, superseded by qwen2.5-coder |
-| `deepseek-coder-v2:16b` | 8.9 GB | Coding (heavy) | Complex multi-file (partial GPU offload) |
-| `moondream` | 1.7 GB | Vision | Image understanding |
-| `mxbai-embed-large` | 669 MB | Embeddings | RAG/search pipelines |
+Measured 2026-12-19 on the RTX 2000 Ada (8 GB). A model runs at Ollama's default window of 4096
+tokens unless its Modelfile sets `num_ctx`; the `-32k` and `-8k` names are copies with an explicit
+window (`pil --ctx MODEL` makes one, sharing the weights).
+
+| Model | In use | Category | Use |
+|-------|--------|----------|-----|
+| `nemotron-3.5-bolt-e4b-32k` | 3.8 GB, all GPU | Agent (default for `pil`) | Coding agent, SQL, tools; 41 tok/s |
+| `gemma-4-e4b-heretic-32k` | 3.3 GB, all GPU | Unrestricted | Abliterated Gemma 4 E4B; tools still work; 44 tok/s |
+| `qwen3.5-32k` | 7.3 GB, 16% on CPU | General | Chat, analysis, translation, images; 28 tok/s |
+| `ornith-1.5-32k` | 7.3 GB, 16% on CPU | Agent, reasoning | Agentic coding, images; 28 tok/s |
+| `robit/ornith-1.5-obliterated-32k` | 7.3 GB, 16% on CPU | Unrestricted | Abliterated Ornith 1.5; 27 tok/s |
+| `mimo-v2.6-32k` | 7.3 GB, 16% on CPU | Everyday assistant | Needs thinking on: it invents tool calls otherwise |
+| `granite4.2-8k` | 6.6 GB, all GPU | Light general | 8K window; 33 tok/s |
+| `llama3.1-8k` | 5.3 GB, all GPU | Light chat | 8K window; 32 tok/s |
+| `deepseek-r1:8b` | 5.2 GB | Reasoning | Math, logic, step-by-step (`ai-reason`) |
+| `qwen2.5-coder:7b` | 4.7 GB | Coding | Autocomplete only: calls tools badly |
+| `qwen3-embedding:0.6b` | 639 MB | Embeddings | Multilingual, 32K chunks; needs a re-index before it replaces mxbai |
+| `mxbai-embed-large` | 669 MB | Embeddings | English, 512-token chunks |
+
+The bare pulls behind the copies stay installed as bases (`qwen3.5:latest`, `ornith-1.5:9b`, the
+`hf.co/…` files): Ollama shares their weights, so they cost no disk. Removed 2026-12-19 as
+superseded: `hermes3:8b`, `qwen3:8b`, `llama3.2:3b`, `ornith-16k`, `dolphin-llama3:8b`,
+`moondream`, `deepseek-coder-v2:16b`.
 
 ## Model Routing
 
-Context-based model selection rules — encoded in shell aliases and Crush provider config.
+Context-based model selection rules, encoded in shell aliases and Crush provider config. In Pi, use
+`pil <model>` (`local_bin/pi-local`): it gives the model a lean prompt, a real window and a
+`models.json` entry.
 
 | Context | Model | Why |
 |---------|-------|-----|
-| **Quick Q&A / drafts** | `llama3.2:3b` | Fast first-token, fits easily in VRAM |
-| **General chat / analysis** | `qwen3.5` | Best quality at VRAM limit, 128K context |
-| **Reasoning / math / logic** | `deepseek-r1:8b` | Chain-of-thought with thinking tokens |
-| **Translation (any language)** | `qwen3.5` | Strongest multilingual coverage (incl. Farsi) |
-| **Coding (general)** | `qwen2.5-coder:7b` | Purpose-built for code, fits in VRAM |
-| **Coding (complex / multi-file)** | `deepseek-coder-v2:16b` | Higher quality, partial GPU offload (slower) |
-| **Image understanding** | `moondream` | Lightweight vision model (1.7 GB) |
-| **Embeddings / RAG** | `mxbai-embed-large` | Runs alongside any other model |
-| **Lightweight / resource-constrained** | `phi3.5` | 3.8B params, good quality-to-size ratio |
+| **Quick Q&A / drafts, coding** | `nemotron-3.5-bolt-e4b-32k` | Fastest capable model, 3.8 GB, best coding agent in the task test (`ai-fast`, `ai-heavy`) |
+| **General chat / analysis / translation** | `qwen3.5-32k` | Best all-round base, strongest multilingual coverage (incl. Farsi) |
+| **Reasoning / math / logic** | `deepseek-r1:8b` | Chain-of-thought with thinking tokens (`ai-reason`) |
+| **Autocomplete** | `qwen2.5-coder:7b` | Fill-in-the-middle, which the newer agent models lack |
+| **Image understanding** | `ornith-1.5-32k` | Reads images; 7.3 GB (`ai-vision`) |
+| **Unrestricted** | `gemma-4-e4b-heretic-32k` | 3 of 100 refusals (was 99), no measured knowledge loss |
+| **Embeddings / RAG** | `mxbai-embed-large` | English, short chunks. `qwen3-embedding:0.6b` once re-indexed |
 
 ### Gaps (no local model needed)
 
-- **Structured JSON output** — `qwen3.5` supports it natively
-- **Long document processing** — `qwen3.5` has 128K context, sufficient for most
+- **Structured JSON output** — `qwen3.5-32k` supports it natively
+- **Long document processing** — `qwen3.5-32k` has 32K context, sufficient for most
 - **Speech-to-text** — handled by `faster-whisper` (not Ollama)
 - **Dedicated Farsi translation** — `qwen3.5` handles it well; for critical work, use cloud APIs
 

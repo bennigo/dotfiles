@@ -29,8 +29,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 // ---- Configuration -------------------------------------------------------
 
 const LOCAL_PROVIDER = "ollama";
-// Ordered by preference: fastest working tool-caller first.
-const LOCAL_MODELS = ["llama3.1:8b", "hermes3:8b", "qwen3.5:latest", "qwen3:8b"];
+// Ordered by preference: the first one found in the registry wins. Only models with an
+// entry in models.json and a real window belong here: pi keeps a 4096-token margin
+// inside the declared window, so a 4096 entry gets a one-token reply, and a model
+// without an entry is assumed to have exactly that. `pil --list` shows which qualify.
+const LOCAL_MODELS = ["qwen3.5-32k:latest", "nemotron-3.5-bolt-e4b-32k:latest", "llama3.1-8k:latest"];
 
 // Endpoints used purely as reachability probes (HEAD-ish GET, no auth, no data).
 const PROBE_URLS = [

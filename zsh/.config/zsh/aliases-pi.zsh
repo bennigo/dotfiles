@@ -2,6 +2,9 @@
 # Pi coding agent — launch-time helpers.
 # Complements the mode-router extension (/private, /online, /mode) and the
 # local-model setup benchmarked on the RTX 2000 Ada (8GB).
+#
+# Superseded by `pil` (local_bin/pi-local, 2026-12-19), which also gives the model
+# a real context window and a models.json entry. Kept because it still works.
 
 # pilocal — clean, isolated LOCAL-only Pi session for an 8B model.
 #   - runs in a scratch dir (default /tmp) so big AGENTS.md/CLAUDE.md context
@@ -12,7 +15,7 @@
 #     and an ephemeral (unsaved) session.
 # Usage: pilocal            # session in /tmp
 #        pilocal ~/proj     # session in ~/proj
-#        PILOCAL_MODEL=ollama/hermes3:8b pilocal   # override model
+#        PILOCAL_MODEL=ollama/llama3.1-8k:latest pilocal   # override model
 pilocal() {
   local dir="${1:-/tmp}"
   local model="${PILOCAL_MODEL:-ollama/llama3.1-8k:latest}"
