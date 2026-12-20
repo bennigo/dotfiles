@@ -110,6 +110,8 @@ Custom tools from `bgo-toolkit` package:
 
 **GPT-6.3 Astra** (`openai-codex/gpt-6.3-astra`) is the session default (`settings.json`). It uses the work Codex subscription. For longer contexts, switch to GPT-6.1 Sol with Ctrl+7.
 
+**bgovault has its own project config.** `~/notes/bgovault/.pi/settings.json` sets that vault's session default (`zai-coding-cn/glm-5.4` since 2026-12-20) and pins agent models through `subagents.agentOverrides`. Project settings and `.pi/agents/*.md` (connector, linker, librarian, verifier) beat this file's roster there. Read it before answering any question about a default model or an agent model in the vault.
+
 The context-model extension auto-detects project complexity on startup and notes when cheap DeepSeek Flash would suffice. The model-tiers extension provides instant switching:
 
 | Key | Command | Model | Cost |
@@ -220,7 +222,7 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 | `$0` pool | Model | Context | Notes |
 |---|---|---|---|
 | OpenAI Codex (company sub) | `openai-codex/gpt-6.1-sol`, `gpt-6-astra` | 500K / 272K | quota-capped; heavy reasoning |
-| GLM Coding Plan (z.ai) | `zai/glm-5.3` | 1M | the long-context research pool |
+| GLM Coding Plan (z.ai) | `zai/glm-5.4` (`glm-5.3` also on the plan) | 1M | the long-context research pool |
 | Kimi | `kimi-coding/k3.1-pro`, `kimi-for-coding` | 256K / 1M | 5-hour window; short-context lanes |
 
 - **DeepSeek is cheap enough to use freely** and is the right pick for high-volume trivial work and for overflow once the `$0` pools are spent — but it should not be the *default* while quota remains.
@@ -236,10 +238,26 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 > - `zai/…` and `zai-coding-cn/…` are **the same plan** through two addresses
 >   (`api.z.ai/api/coding` and the Chinese one). They share one weekly limit:
 >   `zai-coding-cn` is **not** a separate `$0` pool.
-> - With the plan key, `zai/glm-5.3` runs **on the plan**. The "metered" prices quoted
->   for it in this file are list prices and do not apply. Lanes stay on `zai/glm-5.3`.
-> - The plan includes `glm-5.4` (probed 2026-12-19). Ctrl+6 / `/glm` uses it. The four
->   research lanes stay on `glm-5.3` until the credit cost of 5.4 is known.
+> - With the plan key, `zai/glm-5.3` and `zai/glm-5.4` run **on the plan**. The "metered"
+>   prices quoted for them in this file are list prices and do not apply.
+> - The plan includes `glm-5.4` (probed 2026-12-19). Ctrl+6 / `/glm` uses it.
+> - **Credit cost of 5.4 is known** (checked 2026-12-20 against
+>   <https://docs.z.ai/devpack/overview>). Plan credits are
+>   `(input x in-mult + cached x cache-mult + output x out-mult) / 10,000`, with
+>   GLM-5.4 at **4.6 / 1.1 / 16** and GLM-5.3 at **6.9 / 1.7 / 24** — 5.4 costs **2/3 as
+>   much per token**, so the same quota buys ~1.5x the tokens (Pro: 440-870M vs 290-580M
+>   tokens/week). Per-*task* cost still depends on how much 5.4 reasons (output is the
+>   expensive term); compare models on the Charge Type page after one enrichment batch.
+>   Usage outside Mon-Fri 06:00-10:00 UTC is charged at 50%.
+> - The four research agents (`scout`, `deep-scout`, `researcher`, `docs-writer`) moved to
+>   `zai/glm-5.4` on 2026-12-20. `glm-5.3` stays on the plan as the fallback if 5.4 proves
+>   heavier per task or the shared weekly cap runs short.
+> - **bgovault overrides these.** `~/notes/bgovault/.pi/settings.json` pins the same four
+>   through `subagents.agentOverrides` (as `zai-coding-cn/glm-5.4`), sets that vault's session
+>   default to `zai-coding-cn/glm-5.4`, and its `.pi/agents/connector.md` + `linker.md` run on
+>   5.4 too (all 2026-12-20); project settings beat the global `agents/*.md`, so a model
+>   change must be made in **both** places. Verify with a one-line `scout` probe (ask for
+>   `PROBE-OK` + model id): on 2026-12-20 the global edit alone still ran on 5.3.
 > - There is no `glm-5.4-flash` (`code 1211`, unknown model).
 >
 > ### ⚠ GLM entitlement correction (2026-10-17)
@@ -287,9 +305,9 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 
 | Agent | Model | Context | Use for |
 |-------|-------|---------|---------|
-| **scout** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | Fast recon, small-medium codebases |
-| **deep-scout** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | Multi-file analysis, large codebases, cross-cutting traces |
-| **researcher** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | Web research, source synthesis, tech evaluation |
+| **scout** | GLM-5.4 (z.ai Coding Plan, $0) | 1M | Fast recon, small-medium codebases |
+| **deep-scout** | GLM-5.4 (z.ai Coding Plan, $0) | 1M | Multi-file analysis, large codebases, cross-cutting traces |
+| **researcher** | GLM-5.4 (z.ai Coding Plan, $0) | 1M | Web research, source synthesis, tech evaluation |
 | **db-analyst** | Kimi K3.1 Pro ($0) | 256K | SQL queries, schema analysis, data exploration |
 
 ### Design & Planning
@@ -335,7 +353,7 @@ Spend order for every task: **local ($0, private) → `$0` subscription quota po
 | Agent | Model | Context | Use for |
 |-------|-------|---------|---------|
 | **router** | DeepSeek V4.1 Flash | 1M | Task classification — recommends optimal agent/workflow. Cheap enough that the metered cost is irrelevant for one-line output |
-| **docs-writer** | GLM-5.3 (z.ai Coding Plan, $0) | 1M | READMEs, API docs, changelogs, code comments |
+| **docs-writer** | GLM-5.4 (z.ai Coding Plan, $0) | 1M | READMEs, API docs, changelogs, code comments |
 
 ### Second Opinion (Diversity)
 
@@ -378,7 +396,7 @@ subagent: router, task: I need to add OAuth support to the API
 | Tier | Models | Cost |
 |------|--------|------|
 | **OpenAI Codex (company subscription)** | GPT-6.1 Sol, GPT-6 Astra, GPT-6 Sol/Luna, GPT-5.6 family | $0 marginal within quota |
-| **GLM Coding Plan (z.ai)** | GLM-5.3 — **1M context** | $0 marginal within subscription |
+| **GLM Coding Plan (z.ai)** | GLM-5.4 (agents), GLM-5.3 — **1M context** | $0 marginal within subscription |
 | **Kimi (subscription)** | Kimi K3.1 Pro (256K), K2.8 (1M) | $0 marginal within quota; `k3.1-pro-highspeed` needs a higher plan |
 | **Free / local** | Ollama (Llama 3.1 8B, Hermes 3, Qwen 3.5) | $0, no quota |
 | **Cheap metered** | DeepSeek V4.1 Flash | ~$0.30/$1.20 per M |
@@ -396,10 +414,8 @@ $0 — OpenAI Codex (company sub, quota) (7):
                                  worker          [gpt-6.1-sol, 500K ctx]
                                  auditor         [gpt-6-astra, safety-critical]
                                  read-image      [gpt-6-luna, vision]
-$0 — GLM-5.3 (z.ai Coding Plan, 1M ctx) (2):
-                                 deep-scout, researcher
-$0 — GLM-5.3 (z.ai Coding Plan) (2):
-                                 scout, docs-writer
+$0 — GLM-5.4 (z.ai Coding Plan, 1M ctx) (4):
+                                 deep-scout, researcher, scout, docs-writer
 $0 — Kimi K3.1 Pro (256K ctx, 5h window) (1):
                                  db-analyst
 $0 — local (1):                  fallback-worker  (Ollama Llama 3.1 8B)
@@ -422,7 +438,7 @@ cheap lanes listed above.
 
 1. **Don't use a sledgehammer for a nail** — simple tasks go to cheap models
 2. **Security-sensitive = always the best model** — auditor/architect on Sonnet
-3. **Research benefits from large context** — researcher/deep-scout on GLM-5.3 (1M, subscription)
+3. **Research benefits from large context** — researcher/deep-scout on GLM-5.4 (1M, subscription)
 4. **Volume prose work goes to the cheapest capable lane** — transcript enrichment → `enricher` (DeepSeek V4 Pro). The risk there is fabrication, which is controlled by the agent's rules, not by paying for a frontier model.
 5. **If unsure, ask the router** — `/route <task>` classifies and recommends
 
