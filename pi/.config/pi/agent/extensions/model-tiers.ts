@@ -12,7 +12,7 @@
  *   pro   Ctrl+3  deepseek/deepseek-v4-pro         ~$1.32/$3.96 per M tok (paid, special occasions)
  *   glm   Ctrl+6  zai/glm-5.4                      $0 (GLM Coding Plan, 1M ctx)
  *   codex Ctrl+7  openai-codex/gpt-6.1-sol         $0 (ChatGPT work seat, 500K ctx)
- *   local /local  ollama/llama3.1:8b               $0 (on-device, offline/private)
+ *   local Ctrl+0  ollama/qwen3.5:latest            $0 (on-device, offline/private)
  *
  * Codex note: openai-codex is a ChatGPT *subscription* provider (OAuth sign-in via
  * /login openai-codex), NOT an API key. A ChatGPT Team/Business seat includes Codex
@@ -57,7 +57,7 @@
  *   /free    → Kimi K2.8 (1M)        (free subscription, biggest context)
  *   /codex   → GPT-6.1 Sol (Codex)   (ChatGPT work seat, Ctrl+7)
  *   /std     → GPT-6.3 Astra         (back to default)
- *   /local   → Llama 3.1 8B          (on-device)
+ *   /local   → Qwen 3.5              (on-device)
  *   /tier    → show tier table + current model
  *
  * Naming note: the DeepSeek lane is `/flash`, NOT `/fast`. @narumitw/pi-usage also
@@ -160,12 +160,13 @@ const TIERS: Tier[] = [
   },
   {
     key: "local",
+    shortcut: "ctrl+0",
     provider: "ollama",
-    id: "llama3.1:8b",
-    label: "Llama 3.1 8B",
+    id: "qwen3.5:latest",
+    label: "Qwen 3.5 (local)",
     cost: "$0 (on-device)",
     paid: false,
-    blurb: "Offline/private — fastest confirmed local tool-caller",
+    blurb: "Offline/private — best local quality, confirmed tool-caller",
   },
 ];
 
