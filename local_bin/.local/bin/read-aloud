@@ -11,7 +11,8 @@ in the target language. Language is detected per paragraph, so mixed documents
 work. Translation runs one paragraph ahead of the voice, so reading starts fast.
 
 Usage: read-aloud [options] [file]
-  text from FILE (.md/.pdf/.docx/.odt/.html converted), else stdin,
+  text from FILE (.md/.pdf/.docx/.odt/.html converted; PDFs without a text layer
+  are OCR'd with tesseract), else stdin,
   else the Wayland primary selection (whatever is highlighted)
 
   --to en|is        language to translate other languages into (default: $READ_ALOUD_TO or en)
@@ -28,7 +29,8 @@ Usage: read-aloud [options] [file]
   --stop            stop reading
 Running it while it is already reading stops the current reading (toggle).
 
-Env: READ_ALOUD_MODEL (claude-haiku-5-5), READ_ALOUD_LOCAL_MODEL (qwen3.5:latest)
+Env: READ_ALOUD_MODEL (claude-haiku-5-5), READ_ALOUD_LOCAL_MODEL (qwen3.5:latest),
+     READ_ALOUD_OCR_LANGS (isl+eng)
 Install: uv tool install piper-tts --with lingua-language-detector --with anthropic --with tokenizer
          piper download: python -m piper.download_voices --data-dir ~/.local/share/piper \\
            is_IS-ugla-medium is_IS-bui-medium en_US-lessac-medium
@@ -58,6 +60,7 @@ NAMES = {"is": "Icelandic", "en": "English"}
 FIRST_BATCH, BATCH = 400, 2000  # chars per translation call: small first → fast start
 IS_LENGTH, IS_NOISE_W = 1.08, 0.9  # piper defaults 1.0, 0.8
 SENT_PAUSE, PARA_PAUSE = 0.35, 0.3  # seconds of silence after each sentence / extra per paragraph
+OCR_LANGS = os.environ.get("READ_ALOUD_OCR_LANGS", "isl+eng")
 SHORT = 40  # letters; shorter paragraphs (headings, "GPS") take the document's language
 
 
@@ -75,8 +78,9 @@ def read_input(path: str, markdown: bool) -> str:
     if path:
         ext = os.path.splitext(path)[1].lower()
         if ext == ".pdf":
-            return subprocess.run(["pdftotext", "-enc", "UTF-8", path, "-"],
+            text = subprocess.run(["pdftotext", "-enc", "UTF-8", path, "-"],
                                   capture_output=True, text=True, check=True).stdout
+            return text if len(text.split()) >= 20 else ocr_pdf(path)
         if ext in (".docx", ".odt", ".html", ".htm", ".epub", ".rtf"):
             fmt = {".htm": "html"}.get(ext, ext.lstrip("."))
             return pandoc_plain(open(path, "rb").read(), fmt)
@@ -93,6 +97,30 @@ def read_input(path: str, markdown: bool) -> str:
     if markdown:
         text = pandoc_plain(text.encode(), "markdown+wikilinks_title_after_pipe")
     return text
+
+
+def ocr_pdf(path: str) -> str:
+    """Scanned PDFs, or text drawn as outlines: render each page and run tesseract."""
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    if not shutil.which("tesseract"):
+        raise SystemExit("read-aloud: PDF has no text layer and tesseract is not installed "
+                         "(apt install tesseract-ocr tesseract-ocr-isl)")
+    notify("PDF has no text layer — running OCR…")
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["pdftoppm", "-r", "300", "-gray", "-png", path, os.path.join(tmp, "p")], check=True)
+        pages = sorted(glob.glob(os.path.join(tmp, "p*.png")))
+        ocr = lambda png: subprocess.run(  # noqa: E731
+            ["tesseract", png, "-", "-l", OCR_LANGS], capture_output=True, text=True,
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout  # parallel pages, not threads
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            text = "\n\n".join(pool.map(ocr, pages))
+    # Figure labels and diagrams OCR into confetti ("i I 1 £ » \\"): keep paragraphs
+    # where most tokens are real words (2+ letters).
+    def prose(par: str) -> bool:
+        toks = par.split()
+        return bool(toks) and sum(len(re.sub(r"\W", "", t)) >= 2 for t in toks) / len(toks) >= 0.7
+    return "\n\n".join(p for p in re.split(r"\n\s*\n", text) if prose(p))
 
 
 def pandoc_plain(data: bytes, fmt: str) -> str:
@@ -242,6 +270,35 @@ _ORD_NOM = ["", "fyrsti", "annar", "þriðji", "fjórði", "fimmti", "sjötti", 
             "fimmtándi", "sextándi", "sautjándi", "átjándi", "nítjándi", "tuttugasti"]
 
 
+# unit → (plural, singular); singular after numbers ending in 1 (not 11): "21 metri"
+UNITS = {
+    "nm": ("nanómetrar", "nanómetri"), "µm": ("míkrómetrar", "míkrómetri"), "μm": ("míkrómetrar", "míkrómetri"),
+    "mm": ("millimetrar", "millimetri"), "cm": ("sentimetrar", "sentimetri"), "sm": ("sentimetrar", "sentimetri"),
+    "dm": ("desimetrar", "desimetri"), "m": ("metrar", "metri"), "km": ("kílómetrar", "kílómetri"),
+    "m²": ("fermetrar", "fermetri"), "m2": ("fermetrar", "fermetri"), "km²": ("ferkílómetrar", "ferkílómetri"),
+    "m³": ("rúmmetrar", "rúmmetri"), "m3": ("rúmmetrar", "rúmmetri"), "ha": ("hektarar", "hektari"),
+    "µg": ("míkrógrömm", "míkrógramm"), "mg": ("milligrömm", "milligramm"), "g": ("grömm", "gramm"),
+    "kg": ("kíló", "kíló"), "t": ("tonn", "tonn"),
+    "ml": ("millilítrar", "millilítri"), "dl": ("desilítrar", "desilítri"), "l": ("lítrar", "lítri"),
+    "L": ("lítrar", "lítri"),
+    "°C": ("gráður", "gráða"), "°": ("gráður", "gráða"), "K": ("kelvín", "kelvín"),
+    "km/klst": ("kílómetrar á klukkustund", "kílómetri á klukkustund"),
+    "km/h": ("kílómetrar á klukkustund", "kílómetri á klukkustund"),
+    "m/s": ("metrar á sekúndu", "metri á sekúndu"), "klst": ("klukkustundir", "klukkustund"),
+    "mín": ("mínútur", "mínúta"), "sek": ("sekúndur", "sekúnda"),
+    "W": ("vött", "vatt"), "kW": ("kílóvött", "kílóvatt"), "kWh": ("kílóvattstundir", "kílóvattstund"),
+    "Hz": ("hertz", "hertz"), "kHz": ("kílóhertz", "kílóhertz"), "MHz": ("megahertz", "megahertz"),
+    "V": ("volt", "volt"), "mV": ("millivolt", "millivolt"),
+    "kr": ("krónur", "króna"),
+}
+
+
+def say_unit(num: str, unit: str) -> str:
+    plural, single = UNITS[unit]
+    one = re.fullmatch(r"\d*1", num) and not num.endswith("11")
+    return f"{num} {single if one else plural}"
+
+
 def ord_date(d: int) -> str:
     if d <= 20:
         return _ORD_DATE[d]
@@ -249,7 +306,7 @@ def ord_date(d: int) -> str:
     return tens if d % 10 == 0 else f"{tens} og {_ORD_DATE[d % 10]}"
 
 
-def say_token(tk, t, first: bool = False) -> str:
+def say_token(tk, t, first: bool = False, after_num: bool = False) -> str:
     k, txt, val = t.kind, t.txt, t.val
     if k == tk.TOK.WORD and val and "." in txt:  # known abbreviation
         return val[0][0]
@@ -264,7 +321,16 @@ def say_token(tk, t, first: bool = False) -> str:
         if 0 < val <= 20:
             return _ORD_NOM[val] if first else _ORD_DATE[val]
         return str(val)
+    if k == tk.TOK.MEASUREMENT:  # "2 mm", "20 ° C", "30 km/klst"
+        m = re.fullmatch(r"([\d.,]+)\s*(.+)", txt)
+        unit = m and m.group(2).replace(" ", "")
+        return say_unit(m.group(1), unit) if unit in UNITS else txt
+    if k == tk.TOK.WORD and after_num and txt in UNITS:  # tokenizer misses e.g. "8 µm"
+        return UNITS[txt][0]
     if k == tk.TOK.AMOUNT:
+        m = re.fullmatch(r"([\d.,]+)\s*(kr\.?|ISK)", txt)
+        if m:
+            return say_unit(m.group(1), "kr")
         return txt.replace("kr.", "krónur").replace("ISK", "krónur")
     if k == tk.TOK.PERCENT:
         return txt.replace("%", " prósent")
@@ -279,7 +345,7 @@ def sentences_is(text: str) -> list[str]:
         import tokenizer as tk
     except ImportError:  # Miðeind tokenizer missing: let piper split as before
         return [text]
-    out, cur = [], []
+    out, cur, prev = [], [], None
     for t in tk.tokenize(text):
         if t.kind == tk.TOK.S_END:
             if cur:
@@ -291,7 +357,8 @@ def sentences_is(text: str) -> list[str]:
                 out.append(s if s[-1] in ".?!:;…\"”)" else s + ".")
             cur = []
         elif t.txt:
-            cur.append(say_token(tk, t, first=not cur))
+            cur.append(say_token(tk, t, first=not cur, after_num=prev == tk.TOK.NUMBER))
+            prev = t.kind
     return out
 
 
