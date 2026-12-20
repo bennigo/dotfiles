@@ -270,33 +270,85 @@ _ORD_NOM = ["", "fyrsti", "annar", "þriðji", "fjórði", "fimmti", "sjötti", 
             "fimmtándi", "sextándi", "sautjándi", "átjándi", "nítjándi", "tuttugasti"]
 
 
-# unit → (plural, singular); singular after numbers ending in 1 (not 11): "21 metri"
-UNITS = {
-    "nm": ("nanómetrar", "nanómetri"), "µm": ("míkrómetrar", "míkrómetri"), "μm": ("míkrómetrar", "míkrómetri"),
-    "mm": ("millimetrar", "millimetri"), "cm": ("sentimetrar", "sentimetri"), "sm": ("sentimetrar", "sentimetri"),
-    "dm": ("desimetrar", "desimetri"), "m": ("metrar", "metri"), "km": ("kílómetrar", "kílómetri"),
-    "m²": ("fermetrar", "fermetri"), "m2": ("fermetrar", "fermetri"), "km²": ("ferkílómetrar", "ferkílómetri"),
-    "m³": ("rúmmetrar", "rúmmetri"), "m3": ("rúmmetrar", "rúmmetri"), "ha": ("hektarar", "hektari"),
-    "µg": ("míkrógrömm", "míkrógramm"), "mg": ("milligrömm", "milligramm"), "g": ("grömm", "gramm"),
-    "kg": ("kíló", "kíló"), "t": ("tonn", "tonn"),
-    "ml": ("millilítrar", "millilítri"), "dl": ("desilítrar", "desilítri"), "l": ("lítrar", "lítri"),
-    "L": ("lítrar", "lítri"),
-    "°C": ("gráður", "gráða"), "°": ("gráður", "gráða"), "K": ("kelvín", "kelvín"),
-    "km/klst": ("kílómetrar á klukkustund", "kílómetri á klukkustund"),
-    "km/h": ("kílómetrar á klukkustund", "kílómetri á klukkustund"),
-    "m/s": ("metrar á sekúndu", "metri á sekúndu"), "klst": ("klukkustundir", "klukkustund"),
-    "mín": ("mínútur", "mínúta"), "sek": ("sekúndur", "sekúnda"),
-    "W": ("vött", "vatt"), "kW": ("kílóvött", "kílóvatt"), "kWh": ("kílóvattstundir", "kílóvattstund"),
-    "Hz": ("hertz", "hertz"), "kHz": ("kílóhertz", "kílóhertz"), "MHz": ("megahertz", "megahertz"),
-    "V": ("volt", "volt"), "mV": ("millivolt", "millivolt"),
-    "kr": ("krónur", "króna"),
+# ── units, declined by the preceding preposition ──
+# Case index: 0 nom, 1 acc, 2 dat, 3 gen. A base word is (gender, sg×4, pl×4).
+_BASE = {
+    "metri":   ("m", "metri metra metra metra", "metrar metra metrum metra"),
+    "lítri":   ("m", "lítri lítra lítra lítra", "lítrar lítra lítrum lítra"),
+    "hektari": ("m", "hektari hektara hektara hektara", "hektarar hektara hekturum hektara"),
+    "gramm":   ("n", "gramm gramm grammi gramms", "grömm grömm grömmum gramma"),
+    "kíló":    ("n", "kíló kíló kílói kílós", "kíló kíló kílóum kílóa"),
+    "tonn":    ("n", "tonn tonn tonni tonns", "tonn tonn tonnum tonna"),
+    "vatt":    ("n", "vatt vatt vatti vatts", "vött vött vöttum vatta"),
+    "volt":    ("n", "volt volt volti volts", "volt volt voltum volta"),
+    "hertz":   ("n", "hertz hertz hertz hertz", "hertz hertz hertz hertz"),
+    "kelvín":  ("n", "kelvín kelvín kelvíni kelvíns", "kelvín kelvín kelvínum kelvína"),
+    "gráða":   ("f", "gráða gráðu gráðu gráðu", "gráður gráður gráðum gráða"),
+    "króna":   ("f", "króna krónu krónu krónu", "krónur krónur krónum króna"),
+    "mínúta":  ("f", "mínúta mínútu mínútu mínútu", "mínútur mínútur mínútum mínútna"),
+    "sekúnda": ("f", "sekúnda sekúndu sekúndu sekúndu", "sekúndur sekúndur sekúndum sekúndna"),
+    "stund":   ("f", "stund stund stund stundar", "stundir stundir stundum stunda"),
 }
+# unit → (prefix, base word, fixed tail)
+UNITS = {
+    "nm": ("nanó", "metri", ""), "µm": ("míkró", "metri", ""), "μm": ("míkró", "metri", ""),
+    "mm": ("milli", "metri", ""), "cm": ("senti", "metri", ""), "sm": ("senti", "metri", ""),
+    "dm": ("desi", "metri", ""), "m": ("", "metri", ""), "km": ("kíló", "metri", ""),
+    "m²": ("fer", "metri", ""), "m2": ("fer", "metri", ""), "km²": ("ferkíló", "metri", ""),
+    "m³": ("rúm", "metri", ""), "m3": ("rúm", "metri", ""), "ha": ("", "hektari", ""),
+    "µg": ("míkró", "gramm", ""), "mg": ("milli", "gramm", ""), "g": ("", "gramm", ""),
+    "kg": ("", "kíló", ""), "t": ("", "tonn", ""),
+    "ml": ("milli", "lítri", ""), "dl": ("desi", "lítri", ""), "l": ("", "lítri", ""), "L": ("", "lítri", ""),
+    "°C": ("", "gráða", ""), "°": ("", "gráða", ""), "K": ("", "kelvín", ""),
+    "km/klst": ("kíló", "metri", " á klukkustund"), "km/h": ("kíló", "metri", " á klukkustund"),
+    "m/s": ("", "metri", " á sekúndu"), "klst": ("klukku", "stund", ""),
+    "mín": ("", "mínúta", ""), "sek": ("", "sekúnda", ""),
+    "W": ("", "vatt", ""), "kW": ("kíló", "vatt", ""), "kWh": ("kílóvatt", "stund", ""),
+    "Hz": ("", "hertz", ""), "kHz": ("kíló", "hertz", ""), "MHz": ("mega", "hertz", ""),
+    "V": ("", "volt", ""), "mV": ("milli", "volt", ""), "kr": ("", "króna", ""),
+}
+# Preposition (or verb) → case of the measurement after it. "um" is left out on purpose:
+# before a number it means "about" ("er um 2 mm") and keeps the verb's case.
+# Two-case prepositions (á, í, yfir, undir, við, fyrir, eftir) take their usual
+# measurement reading: "á 30 km/klst", "í 5 mínútur", "yfir 2 metra".
+PREP_CASE = {
+    **dict.fromkeys("á í yfir undir við fyrir eftir gegnum kringum umfram upp".split(), 1),
+    **dict.fromkeys("frá af að úr hjá með móti gegn ásamt nálægt handa samkvæmt".split(), 2),
+    **dict.fromkeys("til án milli vegna auk innan utan".split(), 3),
+    # verbs whose object is the measurement → accusative ("kostar eina krónu", "gekk tvo kílómetra")
+    **dict.fromkeys("""kostar kostaði kosta kostuðu kosti vegur vó vega vógu gengur gekk ganga gengu
+        hleypur hljóp hlaupa hlupu syndir synti synda syntu ekur ók aka óku hjólar hjólaði
+        hækkar hækkaði lækkar lækkaði mælist mældist borgar borgaði greiðir greiddi
+        fær fékk fá fengu sparar sparaði eyðir eyddi""".split(), 1),
+}
+# 1–4 inflect for gender and case: _NUM[n][gender][case]
+_NUM = {
+    1: {"m": "einn einn einum eins", "f": "ein eina einni einnar", "n": "eitt eitt einu eins"},
+    2: {"m": "tveir tvo tveimur tveggja", "f": "tvær tvær tveimur tveggja", "n": "tvö tvö tveimur tveggja"},
+    3: {"m": "þrír þrjá þremur þriggja", "f": "þrjár þrjár þremur þriggja", "n": "þrjú þrjú þremur þriggja"},
+    4: {"m": "fjórir fjóra fjórum fjögurra", "f": "fjórar fjórar fjórum fjögurra", "n": "fjögur fjögur fjórum fjögurra"},
+}
+_TENS = {2: "tuttugu", 3: "þrjátíu", 4: "fjörutíu", 5: "fimmtíu", 6: "sextíu", 7: "sjötíu", 8: "áttatíu", 9: "níutíu"}
 
 
-def say_unit(num: str, unit: str) -> str:
-    plural, single = UNITS[unit]
-    one = re.fullmatch(r"\d*1", num) and not num.endswith("11")
-    return f"{num} {single if one else plural}"
+def say_number(num: str, gender: str, case: int) -> str:
+    """Spell 1–4 (and 21–94 ending in 1–4) in the right gender and case; other numbers stay digits."""
+    if not num.isdigit():
+        return num
+    n = int(num)
+    if 1 <= n <= 4:
+        return _NUM[n][gender].split()[case]
+    if 20 < n < 100 and 1 <= n % 10 <= 4:
+        return f"{_TENS[n // 10]} og {_NUM[n % 10][gender].split()[case]}"
+    return num
+
+
+def say_unit(num: str, unit: str, case: int = 0) -> str:
+    prefix, base, tail = UNITS[unit]
+    gender, sg, pl = _BASE[base]
+    one = num.isdigit() and num.endswith("1") and not num.endswith("11")
+    word = (sg if one else pl).split()[case]
+    return f"{say_number(num, gender, case)} {prefix}{word}{tail}"
 
 
 def ord_date(d: int) -> str:
@@ -306,7 +358,7 @@ def ord_date(d: int) -> str:
     return tens if d % 10 == 0 else f"{tens} og {_ORD_DATE[d % 10]}"
 
 
-def say_token(tk, t, first: bool = False, after_num: bool = False) -> str:
+def say_token(tk, t, first: bool = False, case: int = 0) -> str:
     k, txt, val = t.kind, t.txt, t.val
     if k == tk.TOK.WORD and val and "." in txt:  # known abbreviation
         return val[0][0]
@@ -323,14 +375,12 @@ def say_token(tk, t, first: bool = False, after_num: bool = False) -> str:
         return str(val)
     if k == tk.TOK.MEASUREMENT:  # "2 mm", "20 ° C", "30 km/klst"
         m = re.fullmatch(r"([\d.,]+)\s*(.+)", txt)
-        unit = m and m.group(2).replace(" ", "")
-        return say_unit(m.group(1), unit) if unit in UNITS else txt
-    if k == tk.TOK.WORD and after_num and txt in UNITS:  # tokenizer misses e.g. "8 µm"
-        return UNITS[txt][0]
+        unit = m and m.group(2).replace(" ", "").rstrip(".")
+        return say_unit(m.group(1), unit, case) if unit in UNITS else txt
     if k == tk.TOK.AMOUNT:
         m = re.fullmatch(r"([\d.,]+)\s*(kr\.?|ISK)", txt)
         if m:
-            return say_unit(m.group(1), "kr")
+            return say_unit(m.group(1), "kr", case)
         return txt.replace("kr.", "krónur").replace("ISK", "krónur")
     if k == tk.TOK.PERCENT:
         return txt.replace("%", " prósent")
@@ -345,7 +395,7 @@ def sentences_is(text: str) -> list[str]:
         import tokenizer as tk
     except ImportError:  # Miðeind tokenizer missing: let piper split as before
         return [text]
-    out, cur, prev = [], [], None
+    out, cur, prev, prev2 = [], [], None, None
     for t in tk.tokenize(text):
         if t.kind == tk.TOK.S_END:
             if cur:
@@ -355,10 +405,17 @@ def sentences_is(text: str) -> list[str]:
                 s = s.replace("( ", "(")
                 # an abbreviation that ended the sentence ate its period: give it back
                 out.append(s if s[-1] in ".?!:;…\"”)" else s + ".")
-            cur = []
+            cur, prev, prev2 = [], None, None
         elif t.txt:
-            cur.append(say_token(tk, t, first=not cur, after_num=prev == tk.TOK.NUMBER))
-            prev = t.kind
+            case = PREP_CASE.get(prev.txt.lower(), 0) if prev and prev.kind == tk.TOK.WORD else 0
+            unit = t.txt.rstrip(".")  # "mín." / "sek." come as abbreviations
+            if t.kind == tk.TOK.WORD and unit in UNITS and prev and prev.kind == tk.TOK.NUMBER:
+                # tokenizer misses e.g. "8 µm": redo the number together with its unit
+                case = PREP_CASE.get(prev2.txt.lower(), 0) if prev2 and prev2.kind == tk.TOK.WORD else 0
+                cur[-1] = say_unit(prev.txt, unit, case)
+            else:
+                cur.append(say_token(tk, t, first=not cur, case=case))
+            prev2, prev = prev, t
     return out
 
 
