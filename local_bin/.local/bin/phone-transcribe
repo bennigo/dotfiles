@@ -1,0 +1,27 @@
+#!/bin/bash
+# Read phone audio on stdin; write only Icelandic transcription to stdout.
+# All audio stays on the phone/laptop; temporary laptop audio is removed on exit.
+set -euo pipefail
+PYTHON="$HOME/.local/share/uv/tools/yt-transcribe/bin/python"
+[[ -x "$PYTHON" ]] || { echo 'Missing yt-transcribe Python environment' >&2; exit 1; }
+exec "$PYTHON" -c '
+import contextlib
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory(prefix="phone-transcribe-") as directory:
+    audio = Path(directory) / "prompt.m4a"
+    with audio.open("wb") as output:
+        shutil.copyfileobj(sys.stdin.buffer, output)
+    if not audio.stat().st_size:
+        sys.exit("No audio received")
+    with contextlib.redirect_stdout(sys.stderr):
+        from yt_transcribe.transcriber import transcribe
+        result = transcribe(audio_path=audio, model="large-v3", language="is")
+    text = result.text.strip()
+    if not text:
+        sys.exit("No speech detected")
+    print(text)
+'
