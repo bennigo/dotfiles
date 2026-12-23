@@ -213,3 +213,12 @@ class Comparing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_transient_firmware_listener_is_ignored() -> None:
+    base = "udp        0      0 0.0.0.0:9999            0.0.0.0:*                           "
+    lines = [base + "1572/infosvr", base + "9021/asusdiscovery"]
+    assert rw.normalise_listeners(lines) == ["udp 0.0.0.0:9999 infosvr"]
+    # the same program on another port is still reported
+    other = base.replace(":9999", ":4444") + "9021/asusdiscovery"
+    assert rw.normalise_listeners([other]) == ["udp 0.0.0.0:4444 asusdiscovery"]

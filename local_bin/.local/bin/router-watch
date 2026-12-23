@@ -174,8 +174,17 @@ def key_fingerprints(lines: list[str]) -> list[str]:
     return sorted(out)
 
 
+# Short-lived helpers of the stock firmware that share a port another daemon
+# already holds. ``asusdiscovery`` is started by ``networkmap`` for a few seconds
+# to look for other ASUS devices, on the UDP port ``infosvr`` always listens on.
+TRANSIENT_LISTENERS = frozenset({"udp 0.0.0.0:9999 asusdiscovery"})
+
+
 def normalise_listeners(lines: list[str]) -> list[str]:
-    """``proto address:port program``; ports >= 32768 become ``high`` (random per boot)."""
+    """``proto address:port program``; ports >= 32768 become ``high`` (random per boot).
+
+    Entries in ``TRANSIENT_LISTENERS`` are left out: they come and go by themselves.
+    """
     out = set()
     for line in lines:
         parts = line.split()
@@ -192,7 +201,7 @@ def normalise_listeners(lines: list[str]) -> list[str]:
         if port.isdigit() and int(port) >= 32768:
             port = "high"
         out.add(f"{parts[0]} {addr}:{port} {prog.rstrip(':')}")
-    return sorted(out)
+    return sorted(out - TRANSIENT_LISTENERS)
 
 
 def parse_devices(leases: list[str], neigh: list[str]) -> dict[str, dict[str, str]]:
