@@ -1,0 +1,751 @@
+#!/usr/bin/env python3
+"""router-watch: notice changes on the home router and say so.
+
+Reads the router over SSH (read-only, one call), compares with the last run and
+records what changed. Urgent findings raise a persistent, centred Mako alert
+(app-name ``router-watch``); routine ones wait for the weekly digest.
+
+Urgent:  changed setting, firmware, SSH keys, firewall rules, listening ports,
+         accounts, startup scripts or cron, a password login, a web login from
+         outside the LAN, a remote-access change, the router refusing our key.
+Routine: new device (urgent if ``new_device_urgent = true``), failed logins,
+         key logins from outside, router restart, router unreachable at home.
+
+Secrets never leave the router: settings come from a fixed allow-list, and three
+identifying values are stored as an md5 computed on the router.
+
+Config (optional): ~/.config/home-network/router-watch.conf
+    [router]
+    host = 192.168.50.1
+    port = 22
+    user = admin
+    lan_prefix = 192.168.50.
+    new_device_urgent = false
+State: ~/.local/state/home-network/watch/ (mode 700).
+
+Usage:
+    router-watch [check] [--accept]   one check; --accept records without alerting
+    router-watch digest [--days N] [--notify]
+    router-watch events [-n N]
+    router-watch devices
+    router-watch test-alert
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import configparser
+import datetime as dt
+import fcntl
+import hashlib
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+APP = "router-watch"
+STATE_DIR = (
+    Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
+    / "home-network/watch"
+)
+CONF = (
+    Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    / "home-network/router-watch.conf"
+)
+
+# Settings that describe exposure, not credentials.
+PLAIN_KEYS = """productid odmpid firmver buildno extendno sw_mode
+http_enable http_lanport https_lanport http_autologout http_client http_clientlist
+misc_http_x misc_httpport_x misc_httpsport_x
+sshd_enable sshd_port sshd_pass telnetd_enable shell_timeout
+fw_enable_x fw_dos_x fw_log_x misc_ping_x
+upnp_enable wan0_upnp_enable nvgfn_enable
+vts_enable_x vts_rulelist autofw_enable_x autofw_rulelist dmz_ip
+wan0_proto ipv6_service ipv6_fw_enable
+ddns_enable_x ddns_server_x
+enable_webdav webdav_aidisk webdav_proxy enable_cloudsync enable_ftp ftp_wanac
+enable_samba st_samba_mode dms_enable usb_enable
+aae_enable aae_disable_force oauth_auth_status
+VPNServer_enable pptpd_enable wgs_enable wgs_port wgs_lanaccess ipsec_server_enable vpnc_clientlist
+wl0_ssid wl0_closed wl0_auth_mode_x wl0_crypto wl0_mfp wl0_wps_mode wl0_macmode wl0_ap_isolate wl0_radio
+wl1_ssid wl1_closed wl1_auth_mode_x wl1_crypto wl1_mfp wl1_wps_mode wl1_macmode wl1_ap_isolate wl1_radio
+wps_enable wps_enable_x smart_connect_x
+wl0.1_bss_enabled wl0.1_auth_mode_x wl0.1_lanaccess wl0.2_bss_enabled wl0.3_bss_enabled
+wl1.1_bss_enabled wl1.1_auth_mode_x wl1.1_lanaccess wl1.2_bss_enabled wl1.3_bss_enabled
+log_ipaddr log_port log_level log_size
+wrs_protect_enable TM_EULA dnspriv_enable dnssec_enable ntp_server0 time_zone
+lan_ipaddr lan_netmask dhcp_enable_x dhcp_start dhcp_end dhcp_lease dhcp_staticlist
+jffs2_scripts jffs2_on""".split()  # noqa: SIM905
+# Stored as an md5 computed on the router: identifying, but a change must show.
+# Never add a password or WiFi key here: an md5 of a short passphrase can be
+# cracked offline, so even its fingerprint must stay on the router.
+HASHED_KEYS = ["http_username", "ddns_hostname_x"]
+FIRMWARE_KEYS = {"firmver", "buildno", "extendno"}
+
+# Passed as ONE argument: `sh -s` with the script on stdin segfaults on this firmware.
+REMOTE_SCRIPT = (
+    "echo @@settings; for k in "
+    + " ".join(PLAIN_KEYS)
+    + '; do printf \'%s=%s\\n\' "$k" "$(nvram get "$k")"; done; '
+    "for k in "
+    + " ".join(HASHED_KEYS)
+    + '; do printf \'%s#md5=%s\\n\' "$k" "$(nvram get "$k" | md5sum | cut -c1-32)"; done; '
+    "echo @@keys; nvram get sshd_authkeys | tr '>' '\\n'; "
+    'echo @@fw; W=$(nvram get wan0_ipaddr); [ -z "$W" ] && W=NOWAN; '
+    '{ iptables -S; echo "# nat"; iptables -t nat -S; } 2>&1 | sed "s/$W/WANIP/g"; '
+    "echo @@listeners; netstat -ltnup 2>/dev/null; "
+    "echo @@accounts; cut -d: -f1,3,7 /etc/passwd; "
+    "echo @@persist; ls -1 /jffs/scripts /jffs/configs 2>/dev/null; echo '# cron'; cru l 2>/dev/null; "
+    "echo @@leases; cat /var/lib/misc/dnsmasq.leases 2>/dev/null; "
+    "echo @@neigh; ip neigh show dev br0 2>/dev/null; "
+    "echo @@log; cat /jffs/syslog.log-1 /jffs/syslog.log 2>/dev/null | grep -E 'dropbear'; "
+    "echo @@seclog; cat /jffs/security_recored.log 2>/dev/null; "
+    "echo @@uptime; cut -d. -f1 /proc/uptime; "
+    "echo @@end"
+)
+REQUIRED_SECTIONS = ("settings", "keys", "fw", "listeners", "accounts", "uptime", "end")
+
+PUBKEY_RE = re.compile(
+    r"Pubkey auth succeeded for '[^']*' with \S+ key (\S+) from ([0-9a-fA-F.:]+):\d+\s*$"
+)
+WEB_RE = re.compile(r"\[LOGIN\]\[https?\]\[\w+\] (successed|failed) \(([^)]*)\)")
+MAC_RE = re.compile(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")
+
+
+def now() -> dt.datetime:
+    """Local time with its UTC offset."""
+    return dt.datetime.now(dt.timezone.utc).astimezone()
+
+
+@dataclass
+class Event:
+    level: str  # urgent | routine | info
+    kind: str
+    text: str
+    ts: str = field(default_factory=lambda: now().isoformat(timespec="seconds"))
+    notified: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        return self.__dict__.copy()
+
+
+# ---------------------------------------------------------------- parsing
+
+
+def parse_sections(raw: str) -> dict[str, list[str]]:
+    """Split the router output on ``@@name`` marker lines."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in raw.splitlines():
+        if line.startswith("@@"):
+            current = sections.setdefault(line[2:].strip(), [])
+        elif current is not None:
+            current.append(line.rstrip())
+    return sections
+
+
+def parse_settings(lines: list[str]) -> dict[str, str]:
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def key_fingerprints(lines: list[str]) -> list[str]:
+    """OpenSSH-style SHA256 fingerprints of public key lines."""
+    out = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        try:
+            blob = base64.b64decode(parts[1], validate=True)
+        except ValueError:
+            out.append("unparsable:" + hashlib.sha256(line.encode()).hexdigest()[:16])
+            continue
+        out.append(
+            "SHA256:"
+            + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+        )
+    return sorted(out)
+
+
+def normalise_listeners(lines: list[str]) -> list[str]:
+    """``proto address:port program``; ports >= 32768 become ``high`` (random per boot)."""
+    out = set()
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 5 or parts[0] not in ("tcp", "udp"):
+            continue
+        addr, _, port = parts[3].rpartition(":")
+        if addr.startswith(("127.", "::1")):
+            continue
+        prog = (
+            parts[-1].split("/", 1)[-1]
+            if "/" in parts[-1]
+            else parts[-2].split("/", 1)[-1]
+        )
+        if port.isdigit() and int(port) >= 32768:
+            port = "high"
+        out.add(f"{parts[0]} {addr}:{port} {prog.rstrip(':')}")
+    return sorted(out)
+
+
+def parse_devices(leases: list[str], neigh: list[str]) -> dict[str, dict[str, str]]:
+    """MAC -> {ip, name} from the DHCP leases and the neighbour table."""
+    devices: dict[str, dict[str, str]] = {}
+    for line in neigh:
+        parts = line.split()
+        if "lladdr" in parts and parts[-1] not in ("FAILED", "INCOMPLETE"):
+            mac = parts[parts.index("lladdr") + 1].lower()
+            if MAC_RE.match(mac):
+                devices[mac] = {"ip": parts[0], "name": ""}
+    for line in leases:
+        parts = line.split()
+        if len(parts) >= 4 and MAC_RE.match(parts[1].lower()):
+            devices[parts[1].lower()] = {
+                "ip": parts[2],
+                "name": "" if parts[3] == "*" else parts[3],
+            }
+    return devices
+
+
+# ---------------------------------------------------------------- comparing
+
+
+def diff_settings(old: dict[str, str], new: dict[str, str]) -> list[Event]:
+    events = []
+    for key in sorted(set(old) | set(new)):
+        a, b = old.get(key), new.get(key)
+        if a == b:
+            continue
+        if key in FIRMWARE_KEYS:
+            events.append(Event("urgent", "firmware", f"firmware {key}: {a} → {b}"))
+        elif key.endswith("#md5"):
+            events.append(
+                Event("urgent", "setting", f"{key[:-4]} changed (value not shown)")
+            )
+        else:
+            events.append(Event("urgent", "setting", f"{key}: {a!r} → {b!r}"))
+    return events
+
+
+def diff_list(
+    kind: str, label: str, old: list[str], new: list[str], show: int = 4
+) -> list[Event]:
+    added = [x for x in new if x not in old]
+    removed = [x for x in old if x not in new]
+    if not added and not removed:
+        return []
+    bits = [f"+ {x}" for x in added[:show]] + [f"− {x}" for x in removed[:show]]
+    more = len(added) + len(removed) - len(bits)
+    text = f"{label} changed (+{len(added)} −{len(removed)}): " + "; ".join(bits)
+    return [Event("urgent", kind, text + (f"; … {more} more" if more > 0 else ""))]
+
+
+def classify_log(
+    lines: list[str], seclog: list[str], known_keys: list[str], lan_prefix: str
+) -> list[Event]:
+    """Turn new log lines into events. ``lines`` and ``seclog`` hold unseen lines only."""
+    events = []
+    counts: Counter[str] = Counter()
+    for line in lines:
+        m = PUBKEY_RE.search(line)
+        if m:
+            fp, ip = m.groups()
+            if fp not in known_keys:
+                events.append(
+                    Event(
+                        "urgent",
+                        "login",
+                        f"SSH login with a key not on the router's list: {fp} from {ip}",
+                    )
+                )
+            elif not ip.startswith(lan_prefix):
+                events.append(
+                    Event(
+                        "routine",
+                        "login",
+                        f"SSH key login from outside: {ip} (key …{fp[-8:]})",
+                    )
+                )
+        elif "Password auth succeeded" in line:
+            events.append(
+                Event(
+                    "urgent",
+                    "login",
+                    "SSH PASSWORD login succeeded: " + line.split("dropbear", 1)[-1],
+                )
+            )
+        elif "nonexistent user" in line:
+            counts["SSH attempts with an unknown user name"] += 1
+        elif "Bad password" in line or "Max auth tries" in line:
+            counts["SSH failed logins"] += 1
+    failed_web = 0
+    for line in seclog:
+        m = WEB_RE.search(line)
+        if m:
+            result, ip = m.groups()
+            if result == "failed":
+                failed_web += 1
+            elif not ip.startswith(lan_prefix):
+                events.append(
+                    Event(
+                        "urgent",
+                        "login",
+                        f"admin page login from outside the LAN: {ip}",
+                    )
+                )
+        elif "[Remote_access]" in line:
+            events.append(
+                Event(
+                    "urgent",
+                    "remote-access",
+                    "remote access setting touched: " + line.split("]", 2)[-1].strip(),
+                )
+            )
+    if failed_web:
+        level = "urgent" if failed_web >= 5 else "routine"
+        events.append(Event(level, "login", f"{failed_web} failed admin page login(s)"))
+    events += [Event("routine", "probe", f"{n} × {what}") for what, n in counts.items()]
+    return events
+
+
+def line_hash(line: str) -> str:
+    return hashlib.sha1(line.encode(), usedforsecurity=False).hexdigest()[:16]
+
+
+def compare(
+    state: dict[str, Any],
+    cur: dict[str, Any],
+    devices_known: dict[str, Any],
+    cfg: Config,
+) -> list[Event]:
+    """All events between the stored state and the current reading. Mutates ``devices_known`` and ``state['seen']``."""
+    events = diff_settings(state["settings"], cur["settings"])
+    events += diff_list("ssh-keys", "router SSH keys", state["keys"], cur["keys"])
+    events += diff_list("firewall", "firewall rules", state["fw"], cur["fw"], show=3)
+    events += diff_list(
+        "listeners", "listening ports", state["listeners"], cur["listeners"]
+    )
+    events += diff_list("accounts", "accounts", state["accounts"], cur["accounts"])
+    events += diff_list(
+        "persistence", "startup scripts / cron", state["persist"], cur["persist"]
+    )
+    if cur["uptime"] < state.get("uptime", 0):
+        events.append(
+            Event(
+                "routine", "restart", f"router restarted (up {cur['uptime'] // 60} min)"
+            )
+        )
+
+    stamp = now().isoformat(timespec="seconds")
+    for mac, info in cur["devices"].items():
+        if mac not in devices_known:
+            level = "urgent" if cfg.new_device_urgent else "routine"
+            events.append(
+                Event(
+                    level,
+                    "device",
+                    f"new device {info['name'] or '(no name)'} {mac} at {info['ip']}",
+                )
+            )
+            devices_known[mac] = {"first_seen": stamp, **info}
+        devices_known[mac].update(
+            last_seen=stamp,
+            ip=info["ip"],
+            name=info["name"] or devices_known[mac].get("name", ""),
+        )
+
+    seen = set(state.get("seen", []))
+    new_log = [x for x in cur["log"] if line_hash(x) not in seen]
+    new_sec = [x for x in cur["seclog"] if line_hash(x) not in seen]
+    # Judge logins against the keys from before this run too: a key added and used in one go must not pass.
+    events += classify_log(
+        new_log, new_sec, [k for k in cur["keys"] if k in state["keys"]], cfg.lan_prefix
+    )
+    state["seen"] = [line_hash(x) for x in cur["log"] + cur["seclog"]]
+    return events
+
+
+# ---------------------------------------------------------------- I/O
+
+
+@dataclass
+class Config:
+    host: str = "192.168.50.1"
+    port: str = "22"
+    user: str = "admin"
+    lan_prefix: str = "192.168.50."
+    new_device_urgent: bool = False
+
+
+def load_config() -> Config:
+    cp = configparser.ConfigParser()
+    cp.read(CONF)
+    r = cp["router"] if cp.has_section("router") else {}
+    d = Config()
+    return Config(
+        host=r.get("host", d.host),
+        port=r.get("port", d.port),
+        user=r.get("user", d.user),
+        lan_prefix=r.get("lan_prefix", d.lan_prefix),
+        new_device_urgent=str(r.get("new_device_urgent", "false")).lower()
+        in ("1", "true", "yes"),
+    )
+
+
+def read_json(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def write_json(path: Path, data: Any) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True))
+    os.replace(tmp, path)
+
+
+def append_events(events: list[Event]) -> None:
+    with (STATE_DIR / "events.jsonl").open("a") as fh:
+        for e in events:
+            fh.write(json.dumps(e.to_json(), ensure_ascii=False) + "\n")
+
+
+def load_events() -> list[dict[str, Any]]:
+    try:
+        return [
+            json.loads(x)
+            for x in (STATE_DIR / "events.jsonl").read_text().splitlines()
+            if x.strip()
+        ]
+    except FileNotFoundError:
+        return []
+
+
+def agent_env() -> dict[str, str] | None:
+    """An environment whose SSH agent holds at least one key, or None."""
+    run = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    candidates = [
+        os.environ.get("SSH_AUTH_SOCK", ""),
+        str(run / "gcr/ssh"),
+        str(run / "gnupg/S.gpg-agent.ssh"),
+        str(run / "openssh_agent"),
+    ]
+    for sock in filter(None, candidates):
+        env = {**os.environ, "SSH_AUTH_SOCK": sock}
+        try:
+            if (
+                subprocess.run(  # noqa: PLW1510
+                    ["ssh-add", "-l"], env=env, capture_output=True, timeout=10
+                ).returncode
+                == 0
+            ):
+                return env
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return None
+
+
+def fetch(cfg: Config, env: dict[str, str]) -> tuple[int, str, str]:
+    cmd = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=8",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        "LogLevel=ERROR",
+    ]
+    cmd += ["-p", cfg.port, f"{cfg.user}@{cfg.host}", REMOTE_SCRIPT]
+    try:
+        p = subprocess.run(  # noqa: PLW1510
+            cmd, env=env, capture_output=True, text=True, timeout=60, errors="replace"
+        )
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout"
+    return p.returncode, p.stdout, p.stderr
+
+
+def local_router_mac(host: str) -> str:
+    """The MAC this laptop sees for the router, if the router is our default gateway."""
+    try:
+        route = subprocess.run(  # noqa: PLW1510
+            ["ip", "route", "show", "default"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout
+        if f"via {host} " not in route:
+            return ""
+        neigh = subprocess.run(  # noqa: PLW1510
+            ["ip", "neigh", "show", host], capture_output=True, text=True, timeout=5
+        ).stdout.split()
+        return neigh[neigh.index("lladdr") + 1].lower() if "lladdr" in neigh else ""
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return ""
+
+
+def notify(title: str, body: str, app: str = APP, urgency: str = "critical") -> bool:
+    """Persistent notification (-t 0 stays until dismissed on this Mako). False if it could not be sent."""
+    env = {**os.environ}
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
+    try:
+        cmd = [
+            "notify-send",
+            "-a",
+            app,
+            "-u",
+            urgency,
+            "-t",
+            "0",
+            "-i",
+            "network-error",
+            title,
+            html.escape(body),
+        ]
+        return (
+            subprocess.run(  # noqa: PLW1510
+                cmd, env=env, timeout=10, capture_output=True
+            ).returncode
+            == 0
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def alert_pending() -> None:
+    """Send every urgent event not yet shown; they stay pending if no desktop session answers."""
+    events = load_events()
+    pending = [e for e in events if e["level"] == "urgent" and not e.get("notified")]
+    if not pending:
+        return
+    lines = [f"• {e['text']}" for e in pending[:8]]
+    if len(pending) > 8:
+        lines.append(f"… and {len(pending) - 8} more: router-watch events")
+    if notify(f"Router: {len(pending)} change(s) need a look", "\n".join(lines)):
+        for e in pending:
+            e["notified"] = True
+        tmp = STATE_DIR / "events.tmp"
+        tmp.write_text(
+            "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events)
+        )
+        os.replace(tmp, STATE_DIR / "events.jsonl")
+
+
+# ---------------------------------------------------------------- commands
+
+
+def cmd_check(cfg: Config, accept: bool) -> int:
+    state_path, dev_path = STATE_DIR / "state.json", STATE_DIR / "devices.json"
+    state: dict[str, Any] = read_json(state_path, {})
+    health: dict[str, Any] = read_json(
+        STATE_DIR / "health.json", {"fails": 0, "flag": ""}
+    )
+
+    def problem(flag: str, level: str, text: str) -> None:
+        """Record a watcher problem once per stretch, not on every run."""
+        if health.get("flag") != flag:
+            append_events([Event(level, "watcher", text)])
+        health["flag"] = flag
+        write_json(STATE_DIR / "health.json", health)
+
+    at_home = bool(state) and local_router_mac(cfg.host) == state.get("router_mac", "-")
+    env = agent_env()
+    if env is None:
+        if at_home:
+            problem(
+                "no-agent",
+                "routine",
+                "watcher has no SSH key available (agent locked or missing)",
+            )
+        return 0
+    rc, out, err = fetch(cfg, env)
+    sections = parse_sections(out)
+    if rc != 0 or any(s not in sections for s in REQUIRED_SECTIONS):
+        if not at_home:
+            return 0  # away from home, or first run failed: nothing to say
+        health["fails"] = health.get("fails", 0) + 1
+        if "Permission denied" in err:
+            problem(
+                "denied",
+                "urgent",
+                "router REFUSES this laptop's SSH key (keys changed on the router?)",
+            )
+        elif "verification failed" in err or "IDENTIFICATION HAS CHANGED" in err:
+            problem(
+                "hostkey",
+                "urgent",
+                "router's SSH host key CHANGED (reset, reflash or another device answering)",
+            )
+        elif health["fails"] >= 4:
+            problem(
+                "unreachable",
+                "routine",
+                "router not reachable over SSH for about an hour while at home",
+            )
+        else:
+            write_json(STATE_DIR / "health.json", health)
+        alert_pending()
+        return 1
+    write_json(STATE_DIR / "health.json", {"fails": 0, "flag": ""})
+
+    cur: dict[str, Any] = {
+        "settings": parse_settings(sections["settings"]),
+        "keys": key_fingerprints(sections["keys"]),
+        "fw": [x for x in sections["fw"] if x],
+        "listeners": normalise_listeners(sections["listeners"]),
+        "accounts": sorted(sections["accounts"]),
+        "persist": [x for x in sections.get("persist", []) if x],
+        "devices": parse_devices(sections.get("leases", []), sections.get("neigh", [])),
+        "log": sections.get("log", []),
+        "seclog": sections.get("seclog", []),
+        "uptime": int((sections["uptime"] or ["0"])[0] or 0),
+    }
+    if len(cur["settings"]) < 50:
+        return 1  # truncated reading: never store it
+
+    devices: dict[str, Any] = read_json(dev_path, {})
+    if not state:
+        stamp = now().isoformat(timespec="seconds")
+        devices = {
+            m: {"first_seen": stamp, "last_seen": stamp, **i}
+            for m, i in cur["devices"].items()
+        }
+        events = [
+            Event(
+                "info",
+                "watcher",
+                f"watcher initialised: {len(cur['settings'])} settings, {len(devices)} devices",
+            )
+        ]
+        seen = [line_hash(x) for x in cur["log"] + cur["seclog"]]
+    else:
+        events = compare(state, cur, devices, cfg)
+        seen = state["seen"]
+        if accept:
+            for e in events:
+                e.level, e.text = "info", "accepted: " + e.text
+
+    new_state = {
+        k: cur[k]
+        for k in (
+            "settings",
+            "keys",
+            "fw",
+            "listeners",
+            "accounts",
+            "persist",
+            "uptime",
+        )
+    }
+    new_state["seen"] = seen
+    new_state["router_mac"] = local_router_mac(cfg.host) or state.get("router_mac", "")
+    write_json(state_path, new_state)
+    write_json(dev_path, devices)
+    append_events(events)
+    for e in events:
+        print(f"{e.level:8} {e.kind:14} {e.text}")
+    if not events:
+        print("no change")
+    alert_pending()
+    return 0
+
+
+def cmd_digest(days: int, send: bool) -> int:
+    since = (now() - dt.timedelta(days=days)).isoformat()
+    events = [e for e in load_events() if e["ts"] >= since]
+    urgent = [e for e in events if e["level"] == "urgent"]
+    routine = [e for e in events if e["level"] == "routine"]
+    lines = [f"Router, last {days} days: {len(urgent)} urgent, {len(routine)} routine"]
+    lines += [f"! {e['ts'][5:16]} {e['text']}" for e in urgent]
+    kinds = Counter(e["kind"] for e in routine)
+    for kind in ("device", "login", "restart", "watcher"):
+        lines += [
+            f"  {e['ts'][5:16]} {e['text']}" for e in routine if e["kind"] == kind
+        ][-6:]
+    if kinds.get("probe"):
+        lines.append(
+            f"  {kinds['probe']} run(s) saw failed SSH attempts from the internet"
+        )
+    if not events:
+        lines.append("  watcher wrote nothing: is the timer running?")
+    text = "\n".join(lines)
+    print(text)
+    if send:
+        notify(
+            lines[0],
+            "\n".join(lines[1:13]) or "nothing to report",
+            app="router-watch-digest",
+            urgency="normal",
+        )
+    return 0
+
+
+def cmd_events(n: int) -> int:
+    for e in load_events()[-n:]:
+        print(f"{e['ts']} {e['level']:8} {e['kind']:14} {e['text']}")
+    return 0
+
+
+def cmd_devices() -> int:
+    devices: dict[str, Any] = read_json(STATE_DIR / "devices.json", {})
+    for mac, d in sorted(devices.items(), key=lambda kv: kv[1].get("first_seen", "")):
+        print(
+            f"{d.get('first_seen', '')[:16]}  {d.get('last_seen', '')[:16]}  {mac}  {d.get('ip', ''):15} {d.get('name', '')}"
+        )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog=APP, description="Notice changes on the home router."
+    )
+    sub = ap.add_subparsers(dest="cmd")
+    for name in ("check", None):
+        (sub.add_parser(name) if name else ap).add_argument(
+            "--accept", action="store_true", help="record changes without alerting"
+        )
+    dg = sub.add_parser("digest")
+    dg.add_argument("--days", type=int, default=7)
+    dg.add_argument("--notify", action="store_true")
+    sub.add_parser("events").add_argument("-n", type=int, default=30)
+    sub.add_parser("devices")
+    sub.add_parser("test-alert")
+    args = ap.parse_args(argv)
+
+    os.umask(0o077)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    if args.cmd == "digest":
+        return cmd_digest(args.days, args.notify)
+    if args.cmd == "events":
+        return cmd_events(args.n)
+    if args.cmd == "devices":
+        return cmd_devices()
+    if args.cmd == "test-alert":
+        return (
+            0
+            if notify(
+                "Router: test alert",
+                "• this is what an urgent router alert looks like\n• click to dismiss",
+            )
+            else 1
+        )
+    with (STATE_DIR / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        return cmd_check(load_config(), args.accept)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

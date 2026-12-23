@@ -120,3 +120,28 @@ padding=14
 margin=30,8
 group-by=app-name
 on-notify=none
+
+# Urgent router alerts (local_bin/.local/bin/router-watch): centre of the
+# screen, above fullscreen windows, and they stay until clicked. Persistence
+# comes from the sender (`notify-send -t 0`, tested on Mako 1.10: stays), so
+# no default-timeout here — see the timeout=0 note under [urgency=high].
+[app-name=router-watch]
+anchor=center
+layer=overlay
+width=760
+height=420
+font=HackNerdFont 14
+text-alignment=left
+border-size=4
+border-color=#bf616a
+background-color=#3b1f24
+padding=24
+margin=0
+group-by=none
+
+# Weekly router summary: normal corner, wider, also stays until clicked.
+[app-name=router-watch-digest]
+width=520
+height=360
+text-alignment=left
+border-color=#88c0d0

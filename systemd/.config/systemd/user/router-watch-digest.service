@@ -1,0 +1,8 @@
+[Unit]
+Description=Weekly summary of router events (router-watch digest)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/router-watch digest --notify
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+NoNewPrivileges=true

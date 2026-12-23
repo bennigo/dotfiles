@@ -1,0 +1,12 @@
+[Unit]
+Description=Check the home router every 15 minutes
+
+[Timer]
+# Calendar-based so it fires soon after resume from suspend (a monotonic
+# timer would not count the time asleep).
+OnCalendar=*:0/15
+RandomizedDelaySec=90
+Persistent=true
+
+[Install]
+WantedBy=timers.target

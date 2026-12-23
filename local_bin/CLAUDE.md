@@ -111,6 +111,7 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | `ac-unplug-watch` | User service `ac-unplug-watch.service`: on AC online→offline removes `$XDG_RUNTIME_DIR/keep-awake`, refreshes Waybar (RTMIN+19), notifies. `--once` applies the rule to the current state |
 | `battery-guard` | Root, `battery-guard.timer`: hibernates at ≤5% on battery ignoring inhibitors (UPower's 10% action can be blocked). `/usr/local/bin` |
 | `tmp-size-check` | Notify when `~/tmp` passes a limit (default 20 GB). Daily via `tmp-size-check.timer` |
+| `router-watch` | Python, `router-watch.timer` every 15 min: one read-only SSH call to the home router, compared with the last run. Urgent (changed setting, firmware, SSH keys, firewall rules, listening ports, accounts, cron, password login, admin login from outside the LAN, remote-access change, router refusing our key) → centred Mako alert that stays until clicked (`[app-name=router-watch]`). Routine (new device, failed logins, outside key logins, restart) → `router-watch digest`, sent Mondays by `router-watch-digest.timer`. `--accept` records a planned change without alerting; `events`, `devices`, `test-alert`. Settings come from an allow-list, so no password or WiFi key leaves the router. Config `~/.config/home-network/router-watch.conf` (host, port, `new_device_urgent`), state `~/.local/state/home-network/watch/`: both outside the repo. Away from home it exits quietly (needs the router's SSH host key and its MAC as default gateway). Tests: `tests/test_router_watch.py` |
 
 ### Backup
 | Script | Purpose |

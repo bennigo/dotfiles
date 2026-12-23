@@ -1,0 +1,14 @@
+[Unit]
+Description=Check the home router for changes (router-watch)
+After=network-online.target
+
+[Service]
+Type=oneshot
+# One SSH call with an 8 s connect timeout; away from home it exits quietly.
+TimeoutStartSec=2min
+ExecStart=%h/.local/bin/router-watch check
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# No PrivateTmp: it breaks OpenSSH in user units (see bgovault-sync.service).
+NoNewPrivileges=true
+# Exit 1 = router not readable while at home; the script records that itself.
+SuccessExitStatus=1
