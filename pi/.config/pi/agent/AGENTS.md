@@ -25,9 +25,11 @@ credential stays in them for good.
 
 - Postgres: the `PGPASSWORD` env var or `~/.pgpass` (never an inline password). To test access: `psql -c "SELECT 1"`.
 - API keys: env vars or `pass` (`!pass show <path>` in Pi's `auth.json`).
+- Connection URLs: strip the password before showing them. To check that a credential file exists:
+  `test -f ~/.pgpass && echo exists`.
 - **Never run:** `env`, `printenv`, `export -p`, `set`; any `env | grep …` / `printenv | grep …` (patterns match secret
   names by accident: `env | grep PI_` once leaked 6 API keys); `echo $ANY_KEY`; `pass show` printed unredacted; reading
-  or echoing `auth.json`, `.env`, `~/.pgpass`, `credentials*`, `*.vault`, private keys or session `.jsonl` files;
+  or echoing `auth.json`, `.env`, `.netrc`, `~/.pgpass`, password store files, OAuth tokens, `credentials*`, `*.vault`, private keys or session `.jsonl` files;
   `grep`/`sed`/`rg` over configs or shell history that prints matched lines unredacted.
 - **Safe patterns:** check a var without printing it: `[ -n "$FOO_API_KEY" ] && echo set || echo unset`. Use a `pass` key
   by loading it into a local var, using it, then running `unset` (never echo it). Pipe anything that might surface a secret through
