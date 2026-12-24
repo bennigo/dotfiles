@@ -311,6 +311,10 @@ merged (multi-interface + quiet `watchdog`, log line now says how many rules wer
 deployed. Edit the repo copy and install it; never edit `/etc` in place. Check for drift with
 `diff system/etc/NetworkManager/dispatcher.d/99-fix-vpn-local-routes /etc/NetworkManager/dispatcher.d/`.
 
+**Tailscale (2026-12-24).** Cisco's DROP also blocked `tailscale0`, so SSH from the phone timed out whenever
+the VPN was up, while `tailscale ping` still worked (it doesn't go through the interface). The script now also
+adds RETURN rules for `100.64.0.0/10` on `tailscale0`; `ufw` still applies.
+
 Verify the change is behaving:
 ```bash
 # should produce NO output when the rules are already correct

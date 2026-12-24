@@ -10,6 +10,9 @@
 # 1. Policy routing table 200 bypassing the route hijack
 # 2. iptables RETURN rules (whole-subnet bypass) before the final DROP
 #
+# tailscale0 gets rule 2 only, limited to the Tailscale range: its routes live
+# in table 52, which Cisco leaves alone, but the DROP still blocks its traffic.
+#
 # Per-IP entries in LOCAL_DEVICES are still honoured (backward compat),
 # but the whole-subnet bypass added by this version covers them
 # implicitly when they sit in a detected subnet.
@@ -22,6 +25,8 @@
 INTERFACE="$1"
 ACTION="$2"
 LOCAL_TABLE=200
+TAILSCALE_IFACE=tailscale0
+TAILSCALE_NET=100.64.0.0/10
 
 # Optional per-IP whitelist (kept for backward compat). Whole-subnet
 # bypass added below already covers any device on a detected LAN, so
@@ -117,9 +122,29 @@ apply_fixes_one_interface() {
     return 0
 }
 
+# Tailscale has a /32 address and no subnet route in the main table, so the
+# subnet logic above can't handle it. Only the firewall bypass is needed.
+apply_fixes_tailscale() {
+    local src
+    src=$(ip -4 addr show dev "$TAILSCALE_IFACE" 2>/dev/null | grep -oP 'inet \K[0-9.]+' | head -1)
+    [[ -z "$src" ]] && return 0
+    iptables -L ciscovpn -n &>/dev/null || return 0
+
+    CHANGED=0
+    _insert_return "-o" "$TAILSCALE_IFACE" "$src"           "$TAILSCALE_NET"
+    _insert_return "-i" "$TAILSCALE_IFACE" "$TAILSCALE_NET" "$src"
+    if (( CHANGED > 0 )); then
+        logger -t vpn-route-fix "Bypass applied: $TAILSCALE_NET via $TAILSCALE_IFACE (src $src), $CHANGED rule(s) restored"
+    fi
+    return 0
+}
+
 apply_fixes() {
+    # First, so that it also runs when no physical interface is found below.
+    apply_fixes_tailscale
+
     # Discover physical interfaces by enumerating UP links with an IPv4
-    # address, then excluding docker, bridges, cscotun, lo, veth.
+    # address, then excluding docker, bridges, cscotun, tailscale, lo, veth.
     #
     # Previously we filtered `ip route show proto kernel`, but NM
     # connections that set explicit routing (e.g. our bench-eth
@@ -129,7 +154,7 @@ apply_fixes() {
     local interfaces
     interfaces=$(ip -4 -o addr show 2>/dev/null \
                  | awk '$3=="inet" {print $2}' \
-                 | grep -vE "^(docker[0-9]+|br-[a-f0-9]+|cscotun[0-9]+|lo|veth.*)" \
+                 | grep -vE "^(docker[0-9]+|br-[a-f0-9]+|cscotun[0-9]+|tailscale[0-9]+|lo|veth.*)" \
                  | sort -u)
 
     if [[ -z "$interfaces" ]]; then
