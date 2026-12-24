@@ -15,6 +15,7 @@ stay in the vault: `~/notes/bgovault/2.Areas/AI_Claude/harness-exchange/`. Run: 
   This is Claude Code's native rule; every other writer (Pi `memory-bridge.ts`, `memory.sh`) must reproduce it exactly.
 - **[C2] No foreign trees.** No dir under `~/.claude/projects/` may contain `.`, `_`, non-ASCII, or lack the leading `-`.
   Such a dir comes from a broken encoder, and the other harness can't see it.
+  Exception (WARN, H-033): `<canonical name>.<16 hex>` with no `memory` inside. Claude Code creates these itself.
 
 ## 2. Memory index
 

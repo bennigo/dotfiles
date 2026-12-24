@@ -49,7 +49,18 @@ done
 # ── C2: no foreign project trees ──────────────────────────────────────
 echo "[C2] no non-canonical dirs in ~/.claude/projects"
 bad=$(find -H "$PROJECTS/" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C grep -vE '^-[A-Za-z0-9-]*$' || true)
-if [ -z "$bad" ]; then pass "all project dirs canonical"
+# Claude Code itself creates <canonical>.<16 hex> dirs for connector downloads. Without a memory/ inside, nothing is
+# hidden from the other harness: warn only (H-033).
+cc_own=""; foreign=""
+while IFS= read -r b; do
+  [ -n "$b" ] || continue
+  if LC_ALL=C grep -qE '^-[A-Za-z0-9-]*\.[0-9a-f]{16}$' <<<"$b" && [ ! -e "$PROJECTS/$b/memory" ] && [ ! -L "$PROJECTS/$b/memory" ]; then
+    cc_own+="$b"$'\n'
+  else foreign+="$b"$'\n'; fi
+done <<<"$bad"
+cc_own=${cc_own%$'\n'}; bad=${foreign%$'\n'}
+[ -z "$cc_own" ] || warn "$(printf '%s\n' "$cc_own" | wc -l) Claude Code hash-suffixed dirs without memory (harmless)"
+if [ -z "$bad" ]; then pass "no foreign project dirs"
 else fail "$(printf '%s\n' "$bad" | wc -l) non-canonical dirs"; while read -r b; do
   n=$(find "$PROJECTS/$b/memory" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l); detail "$b ($n memory files)"; done <<<"$bad"; fi
 
