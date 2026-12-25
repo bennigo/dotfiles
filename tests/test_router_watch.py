@@ -72,6 +72,29 @@ class Parsing(unittest.TestCase):
             ],
         )
 
+    def test_listeners_drop_only_dnsmasq_lookup_ports(self):
+        def udp(port, prog="1547/dnsmasq"):
+            return f"udp        0      0 0.0.0.0:{port}            0.0.0.0:*                           {prog}"
+
+        lines = [
+            udp(67),
+            udp(4095),
+            udp(4096),
+            udp(4318),
+            udp(51106),
+            udp(4318, "99/other"),
+            "tcp        0      0 0.0.0.0:4318            0.0.0.0:*               LISTEN      1547/dnsmasq",
+        ]
+        self.assertEqual(
+            rw.normalise_listeners(lines),
+            [
+                "tcp 0.0.0.0:4318 dnsmasq",
+                "udp 0.0.0.0:4095 dnsmasq",
+                "udp 0.0.0.0:4318 other",
+                "udp 0.0.0.0:67 dnsmasq",
+            ],
+        )
+
     def test_devices_merge_leases_over_neighbours(self):
         neigh = [
             "192.168.50.9 lladdr AA:bb:cc:dd:ee:01 STALE",

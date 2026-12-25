@@ -179,11 +179,26 @@ def key_fingerprints(lines: list[str]) -> list[str]:
 # to look for other ASUS devices, on the UDP port ``infosvr`` always listens on.
 TRANSIENT_LISTENERS = frozenset({"udp 0.0.0.0:9999 asusdiscovery"})
 
+# dnsmasq opens a random UDP port for each name lookup it forwards and closes it
+# when the answer arrives. The router's dnsmasq.conf sets ``min-port=4096``.
+DNSMASQ_MIN_QUERY_PORT = 4096
+
+
+def is_dns_query_port(proto: str, port: str, prog: str) -> bool:
+    """True for a short-lived dnsmasq lookup port, not a service that listens."""
+    return (
+        proto == "udp"
+        and prog == "dnsmasq"
+        and port.isdigit()
+        and int(port) >= DNSMASQ_MIN_QUERY_PORT
+    )
+
 
 def normalise_listeners(lines: list[str]) -> list[str]:
     """``proto address:port program``; ports >= 32768 become ``high`` (random per boot).
 
-    Entries in ``TRANSIENT_LISTENERS`` are left out: they come and go by themselves.
+    Entries in ``TRANSIENT_LISTENERS`` and dnsmasq's lookup ports are left out: they
+    come and go by themselves.
     """
     out = set()
     for line in lines:
@@ -198,9 +213,12 @@ def normalise_listeners(lines: list[str]) -> list[str]:
             if "/" in parts[-1]
             else parts[-2].split("/", 1)[-1]
         )
+        prog = prog.rstrip(":")
+        if is_dns_query_port(parts[0], port, prog):
+            continue
         if port.isdigit() and int(port) >= 32768:
             port = "high"
-        out.add(f"{parts[0]} {addr}:{port} {prog.rstrip(':')}")
+        out.add(f"{parts[0]} {addr}:{port} {prog}")
     return sorted(out - TRANSIENT_LISTENERS)
 
 
