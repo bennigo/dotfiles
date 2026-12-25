@@ -6,8 +6,11 @@
  *   offline  (auto)    — cloud unreachable; by default the cloud model is KEPT and
  *                        a one-line notice is shown (auto-switch to a local Ollama
  *                        model is opt-in via AUTO_SWITCH_ON_OFFLINE).
- *   private  (manual)  — `/private` forces everything on-device even when online.
- *                        Nothing leaves the machine. `/private off` releases it.
+ *   private  (manual)  — `/private` keeps the main model local for this session, also
+ *                        after /reload and resume. With no local model active, prompts
+ *                        are blocked, not sent to the cloud. Branch summaries are off.
+ *                        Tools (web, bash), subagents, other extensions and pi's bug
+ *                        report are NOT covered. `/private off` releases it.
  *
  * Design notes:
  *   - Connectivity is probed with a short timeout and cached for CHECK_TTL_MS so we
@@ -52,11 +55,17 @@ const CHECK_TTL_MS = 30_000; // re-probe connectivity at most every 30s
 //   true            — legacy behaviour: switch offline → local, restore online.
 const AUTO_SWITCH_ON_OFFLINE = false;
 
+// Session entry that remembers private mode across /reload and resume (never sent to a model).
+const PRIVATE_ENTRY = "mode-router-private";
+
 // ---- State ---------------------------------------------------------------
 
 type Mode = "online" | "offline" | "private";
 
 let privateMode = false;
+// True once a private request was about to go to a local model (not proof it arrived) and no
+// cloud model was selected since.
+let localConfirmed = false;
 // The cloud model we switched away from (to restore when back online).
 let savedCloudModel: { provider: string; id: string } | null = null;
 // True while WE are calling setModel, so model_select doesn't treat it as manual.
@@ -188,8 +197,8 @@ async function reconcile(pi: any, ctx: any, opts: { announce?: boolean } = {}) {
       if (opts.announce) {
         ctx.ui.notify(
           privateMode
-            ? "Private mode on, but no local model is registered/installed. Install one (e.g. `ollama pull llama3.1:8b`)."
-            : "Offline detected, but no local model is available. Start Ollama or `ollama pull llama3.1:8b`.",
+            ? "Private mode on, but no local model is registered/installed. `pil --list` shows what is ready."
+            : "Offline detected, but no local model is available. Start Ollama; `pil --list` shows what is ready.",
           "warn"
         );
       }
@@ -232,6 +241,39 @@ async function reconcile(pi: any, ctx: any, opts: { announce?: boolean } = {}) {
   }
 }
 
+// Private mode is a promise, so it must hold when something fails: try to get onto a local
+// model, and report whether the active model really is one. Never throws, because pi logs an
+// error from a hook and then sends the prompt anyway.
+async function ensureLocal(pi: any, ctx: any): Promise<boolean> {
+  try {
+    await reconcile(pi, ctx, { announce: true });
+    return isLocalModel(currentModel(ctx));
+  } catch {
+    return false;
+  }
+}
+
+function tell(ctx: any, text: string, type: "info" | "warning" | "error") {
+  try {
+    ctx.ui.notify(text, type);
+  } catch {
+    // no UI (print mode): blocking matters more than the message
+  }
+}
+
+function setPrivate(pi: any, on: boolean) {
+  privateMode = on;
+  localConfirmed = false;
+  pi.appendEntry(PRIVATE_ENTRY, { on });
+}
+
+function savedPrivate(ctx: any): boolean {
+  const entries = (ctx.sessionManager?.getEntries?.() ?? []).filter(
+    (e: any) => e.type === "custom" && e.customType === PRIVATE_ENTRY
+  );
+  return entries.at(-1)?.data?.on === true;
+}
+
 function modeName(): Mode {
   if (privateMode) return "private";
   return lastOnline ? "online" : "offline";
@@ -242,6 +284,9 @@ function modeName(): Mode {
 export default function (pi: ExtensionAPI) {
   // Initial probe + reconcile on session start (no forced switch noise unless needed).
   pi.on("session_start", async (_event, ctx) => {
+    // /reload and resume load this file afresh. Without this, a private session came back
+    // on a cloud model with its whole history.
+    privateMode = savedPrivate(ctx);
     // A model chosen on the command line is a manual pick too. Pi applies it before
     // this event without firing model_select, so without this reconcile() read it as
     // a local model left over from an old session and "restored" a cloud one over
@@ -255,6 +300,66 @@ export default function (pi: ExtensionAPI) {
     await reconcile(pi, ctx, { announce: false });
   });
 
+  // Private mode without a local model: stop the prompt here, before anything is sent.
+  pi.on("input", async (event, ctx) => {
+    if (!privateMode || (await ensureLocal(pi, ctx))) return;
+    tell(
+      ctx,
+      "⛔ Not sent: private mode is on but no local model is active. Start Ollama and send again, or `/private off`.",
+      "error"
+    );
+    try {
+      if (event.source === "interactive") ctx.ui.setEditorText(event.text); // keep what was typed
+    } catch {
+      // still blocked
+    }
+    return { action: "handled" as const };
+  });
+
+  // Backstop for requests that no typed prompt starts: a run already going when /private was
+  // turned on, or one another extension triggers. Abort it and empty the payload.
+  pi.on("before_provider_request", (event, ctx) => {
+    if (!privateMode) return;
+    try {
+      const cur = currentModel(ctx);
+      if (cur && isLocalModel(cur) && (event.payload as any)?.model === cur.id) {
+        localConfirmed = true;
+        return;
+      }
+      ctx.abort();
+    } catch {
+      // fall through: the empty payload still carries nothing
+    }
+    tell(ctx, "⛔ Request stopped: private mode is on and this one was not for a local model.", "error");
+    return {};
+  });
+
+  // Summaries send the conversation without passing the hook above, and pi picks their model
+  // before it asks us (pi-0039). Switching to a local model here is therefore too late: cancel
+  // unless the model was already local. localConfirmed also covers a switch made while another
+  // extension's handler ran before this one. The next prompt gets back onto a local model.
+  const cancelUnlessLocal = (ctx: any) => {
+    if (!privateMode) return;
+    try {
+      if (localConfirmed && isLocalModel(currentModel(ctx))) return;
+    } catch {
+      // unknown model: cancel
+    }
+    tell(
+      ctx,
+      "⛔ Summary cancelled: private mode is on and the model was not confirmed local. Send a prompt first, then try again.",
+      "error"
+    );
+    return { cancel: true };
+  };
+  pi.on("session_before_compact", async (_event, ctx) => cancelUnlessLocal(ctx));
+  pi.on("session_before_tree", async (event, ctx) => {
+    if (!privateMode || (event as any).preparation?.userWantsSummary === false) return; // sends nothing
+    // Here pi picks the model AFTER this hook, so a switch in between would leak (pi-0040).
+    tell(ctx, "⛔ Branch summaries are off in private mode. Navigate without a summary, or `/private off`.", "error");
+    return { cancel: true };
+  });
+
   // Re-check before every prompt so the mode tracks reality as it changes.
   pi.on("before_agent_start", async (_event, ctx) => {
     await reconcile(pi, ctx, { announce: true });
@@ -262,6 +367,7 @@ export default function (pi: ExtensionAPI) {
 
   // If the user manually changes model, respect it: stop forcing/restoring.
   pi.on("model_select", async (event, _ctx) => {
+    if (!isLocalModel((event as any).model)) localConfirmed = false;
     if (selfSwitching) return; // our own switch — ignore
     // A session RESTORE is not a manual choice — it just replays the model the
     // session happened to end on (which, for pre-fix sessions, was a local
@@ -284,30 +390,50 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("private", {
-    description: "Toggle private (on-device only) mode — forces local models even when online",
+    description: "Toggle private mode: local main model only, prompts are blocked without one",
     handler: async (args, ctx) => {
       const arg = (args ?? "").trim().toLowerCase();
       if (arg === "off" || arg === "0" || arg === "false") {
-        privateMode = false;
+        setPrivate(pi, false);
       } else if (arg === "on" || arg === "1" || arg === "true") {
-        privateMode = true;
+        setPrivate(pi, true);
+      } else if (arg === "") {
+        setPrivate(pi, !privateMode); // bare /private toggles
       } else {
-        privateMode = !privateMode; // bare /private toggles
+        // A typo must not release private mode.
+        tell(ctx, `Unknown: /private ${arg}. Use on or off; /mode shows the state. Nothing changed.`, "warning");
+        return;
       }
-      ctx.ui.notify(
-        privateMode
-          ? "🔒 Private mode ON — all work stays on-device (local Ollama models only)."
-          : "🌐 Private mode OFF — cloud models allowed again.",
-        "info"
-      );
-      await reconcile(pi, ctx, { announce: true });
+      if (!privateMode) {
+        await reconcile(pi, ctx, { announce: true });
+        tell(
+          ctx,
+          "🌐 Private mode OFF. A cloud model gets this session's earlier messages too; use /new to leave them behind.",
+          "info"
+        );
+        return;
+      }
+      // Say "ON" only once a local model is active.
+      if (await ensureLocal(pi, ctx)) {
+        tell(
+          ctx,
+          `🔒 Private mode ON for this session: main model is ollama/${currentModel(ctx)?.id}. Tools, subagents and other extensions are not isolated.`,
+          "info"
+        );
+      } else {
+        tell(
+          ctx,
+          "⛔ Private mode NOT ready: no local model is active. Prompts are blocked until one is, or until `/private off`.",
+          "error"
+        );
+      }
     },
   });
 
   pi.registerCommand("online", {
     description: "Force online mode: disable private mode and restore the cloud model",
     handler: async (_args, ctx) => {
-      privateMode = false;
+      setPrivate(pi, false);
       await isOnline(true);
       await reconcile(pi, ctx, { announce: true });
       ctx.ui.notify("🌐 Online mode.", "info");
@@ -322,7 +448,7 @@ export default function (pi: ExtensionAPI) {
       const lines = [
         "## Mode Router",
         `  Mode:         ${modeName().toUpperCase()}`,
-        `  Private:      ${privateMode ? "ON (forcing local)" : "off"}`,
+        `  Private:      ${!privateMode ? "off" : isLocalModel(cur) ? "ON" : "ON, BLOCKING (no local model active)"}`,
         `  Connectivity: ${online ? "online" : "OFFLINE"}`,
         `  Ollama:       ${(await ollamaUp()) ? "running" : "not running"}`,
         `  Active model: ${cur ? `${cur.provider}/${cur.id}` : "unknown"}`,
@@ -330,7 +456,7 @@ export default function (pi: ExtensionAPI) {
         `  Auto-switch:  ${AUTO_SWITCH_ON_OFFLINE ? "on" : "off (stays on cloud)"}`,
         `  Saved cloud:  ${savedCloudModel ? `${savedCloudModel.provider}/${savedCloudModel.id}` : "none"}`,
         "",
-        "  /private   toggle on-device mode",
+        "  /private   toggle private mode (local main model)",
         "  /online    restore cloud model",
       ];
       ctx.ui.notify(lines.join("\n"), "info");

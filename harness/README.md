@@ -25,6 +25,11 @@
 - `test-ki-check.sh` — H-021 regression for that check: runs the exact `[C12/§9]` section against isolated fixtures (deployed
   config passes; a trailing `"*": "allow"`, shadowed credential paths, a missing proxy-name deny, CC deny/ask gaps, project
   bypasses and an unloadable manager all fail). `./harness/test-ki-check.sh`
+- `test-mode-router.mjs` — private mode in Pi's `mode-router.ts` must block, not fall back to a cloud model (pi-0038). Stubbed
+  network, real handlers; `MODE_ROUTER_TS` selects another file:
+  ```bash
+  node --experimental-strip-types --no-warnings --test harness/test-mode-router.mjs
+  ```
 - `test-c2-check.sh` — H-033 regression for `[C2]`: runs the exact section against temp trees, including a trailing newline in
   the name and an unsearchable dir (pi-0035). `./harness/test-c2-check.sh`
 
