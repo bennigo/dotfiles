@@ -4,29 +4,17 @@ Minimal, customizable terminal AI coding agent — "primitives, not features" al
 to Claude Code / Crush. Installed via npm (`@earendil-works/pi-coding-agent`), config
 deployed via stow.
 
-## ⛔ Credential Security — Hard Rule
+## ⛔ Credentials
 
-**NEVER expose passwords, API keys, tokens, or connection strings with embedded credentials in:**
-- Tool arguments visible to the model
-- Bash commands sent to the model
-- File writes or edits
-- Session exports or shared sessions
-
-**Always:**
-- Pass credentials via environment variables (`PGPASSWORD`, `DATABASE_URL`, etc.)
-- Use `!pass show <key>` shell-command format in `auth.json` (already configured)
-- Use `.pgpass` or env vars for postgres — never inline passwords in `psql -c` or connection URLs in visible arguments
-- Redact credentials from any output before returning to the model
-
-**Why:** Pi sessions are stored as JSONL and can be exported/shared. A single leaked credential
-in a tool call argument or bash command becomes a persistent secret in the session file.
+Never print secrets or put them in arguments, commands or files. Full rules: "Credentials" in `agents/shared-rules.md`
+(already loaded through both global instruction files). How Pi finds its keys: [Credential Resolution](#credential-resolution).
 
 ## Philosophy vs Crush / Claude Code
 
 | | Claude Code | Crush | Pi |
 |--|--|--|--|
 | **Approach** | Sealed product | Sealed multi-provider TUI | Bring-your-own primitives |
-| **MCP** | Native | Full parity | **None** (intentional) |
+| **MCP** | Native | Full parity | Native since 0.99.0, tool schemas on demand |
 | **Extensibility** | Plugins/skills | Limited | Extensions (TS) + Skills + Packages |
 | **Sessions** | Linear | Linear | **Tree-structured with branching** |
 | **Claude Pro/Max OAuth** | Native | Via Copilot proxy | **Native `/login`** |
@@ -138,7 +126,7 @@ Pi's key resolution order: `--api-key` flag → `auth.json` → env var → `mod
 ## Shared Context
 
 Pi auto-walks `CLAUDE.md` (or `AGENTS.md`) from:
-1. `~/.config/pi/agent/AGENTS.md` (global, not present by default)
+1. `~/.config/pi/agent/AGENTS.md` (global: shared hard rules, models, agents; background in `pi/MODELS.md`)
 2. Parent directories (walking up from cwd)
 3. Current directory
 
@@ -164,7 +152,7 @@ Ctrl+P                          # Cycle favorite models
 Ctrl+1                          # GPT-6.3 Astra (openai-codex, 272K ctx) — session default
 Ctrl+2                          # DeepSeek V4.1 Flash (cheap paid) — alternative default
 Ctrl+3                          # DeepSeek V4 Pro (paid) — special occasions
-Ctrl+4                          # GLM-5.3-Highspeed (z.ai, $0) — strong reasoning
+Ctrl+4                          # GLM-5.3 Flash (z.ai Coding Plan, $0)
 Ctrl+5                          # Kimi K2.8 1M (subscription, $0) — biggest context
 Ctrl+6                          # GLM-5.4 flagship (z.ai Coding Plan) — when Flash isn't enough
 Ctrl+7                          # GPT-6.1 Sol (openai-codex, work ChatGPT seat, $0) — 500K ctx
@@ -172,8 +160,8 @@ Ctrl+0                          # Nemotron 3.5 Bolt (Ollama, 32K ctx) — defaul
 Ctrl+8 / Ctrl+9                 # Next / previous local model (extensions/local-models.ts)
 /tier                           # Show the cost-aware tier ladder (see extensions/model-tiers.ts)
 /locals                         # Local models: window, memory, speed and what each is for
-/quota                          # Copilot quota fallback state; /quota restore|clear
-                                #   (auto-switches to DeepSeek Flash on Copilot 402/429)
+/quota                          # Codex/Kimi/Copilot quota fallback state; /quota restore|clear
+                                #   (auto-switches to DeepSeek Flash on 402/429)
 /tree                           # Navigate session branch tree
 /export                         # Export session to HTML
 /share                          # Upload session to GitHub gist
@@ -286,7 +274,7 @@ after `/reload`. Use `/name` when the first prompt is a poor description of the 
 - Source: `.dotfiles/pi/.config/pi/agent/`
 - Deployed: `~/.config/pi/agent/` (stow symlink, via `PI_CODING_AGENT_DIR`)
 - Sessions: `~/.local/share/pi/sessions/` (via `PI_CODING_AGENT_SESSION_DIR`)
-- Global binary: `~/.local/share/npm-global/bin/pi`
+- Binary: `~/.local/bin/pi` → `~/.config/pi/agent/bin/pi` (releases under `install/`)
 
 `auth.json` is the only file here that contains secrets — it's excluded from stow
 and git via `.gitignore`. Keys are fetched from `pass` on-demand via the `!pass show`
@@ -305,11 +293,11 @@ pi update                                            # update installed extensio
 **Shared skill system** — Pi and Claude Code read skills from the same directory:
 
 ```
-~/.claude/skills/          ← Single source of truth (47 skills)
+~/.claude/skills/          ← Single source of truth
 ├── vault-health/SKILL.md
 ├── jot/SKILL.md
 ├── floorit/SKILL.md
-├── ...35 more...
+├── ...
 └── excalidraw-skill/SKILL.md
 ```
 
@@ -322,7 +310,7 @@ pi update                                            # update installed extensio
 
 **Invoking skills in pi**: `/skill:name` (requires `enableSkillCommands: true` in settings.json, already set).
 
-**Origin**: 39 of these were converted from Claude Code slash commands (`~/.claude/commands/`) on 2026-05-13. The originals still exist and work as `/command` invocations in Claude Code.
+**Origin**: 39 of these were converted from Claude Code slash commands (`~/.claude/commands/`) on 2026-05-13. The originals are gone; Claude Code runs the skills as `/name`.
 
 ## MCP in Pi
 
@@ -350,4 +338,4 @@ cheaper in tokens than MCP equivalents, and pay context cost only on use.
 
 ---
 
-*Last reviewed: 2026-11-29*
+*Last reviewed: 2026-12-25*
