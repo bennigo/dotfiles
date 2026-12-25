@@ -61,6 +61,8 @@ Read from the docs on 2026-12-25; no MCP child has been launched here.
 - An agent's `tools:` list is strict: it must name the tool, and naming a tool does not load the extension behind it.
 - No global or vault agent selects an `mcp:` tool today. The 2026-10-16 finding that `mcp:` never works came from an older
   setup with `pi-mcp-adapter`.
+- Guards reach foreground children only through `extensions/subagent-guards.ts` (H-036). A new guard extension must be added
+  to its `GUARDS` list. Children on external CLI runners or other machines are not covered.
 - Zotero also has a local HTTP API on `localhost:23119`, which works through `bash`.
 
 ## Why `enricher` runs on DeepSeek V4 Pro (agreed 2026-09-19)

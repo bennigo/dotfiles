@@ -30,6 +30,11 @@
   ```bash
   node --experimental-strip-types --no-warnings --test harness/test-mode-router.mjs
   ```
+- `test-subagent-guards.mjs` — H-036: the permission system, safety net and protected paths must apply in foreground and
+  background subagents. Real pi in a temporary HOME with a scripted local model; `GUARDS_TS` selects another file:
+  ```bash
+  node --test harness/test-subagent-guards.mjs
+  ```
 - `test-c2-check.sh` — H-033 regression for `[C2]`: runs the exact section against temp trees, including a trailing newline in
   the name and an unsearchable dir (pi-0035). `./harness/test-c2-check.sh`
 

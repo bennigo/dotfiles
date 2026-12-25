@@ -188,8 +188,9 @@ Before a model change, check both places and edit only the ones the change is me
 - **Subagents have no quota fallback.** A lane on an exhausted or unentitled pool fails. Test a new lane with one trivial call,
   and keep critical roles spread over at least two pools.
 - **Run children in the background** (the default). Foreground children (`async: false`) don't load the parent's extensions, so
-  they lack tools such as `vault_lookup` and `web_fetch`, and **the permission guard does not apply to them** (tested
-  2026-12-25). The agent's `tools:` list must also name the tool.
+  they lack tools such as `vault_lookup` and `web_fetch`. The agent's `tools:` list must also name the tool. The guards
+  (permissions, safety net, protected paths) load in every local child through `extensions/subagent-guards.ts`; if it
+  blocks a launch, fix the guard, do not work around it.
 - **No agent here is granted MCP tools.** It is possible with `mcp:server/tool` in `tools:`; test it before relying on it.
 
 ## Workflows
