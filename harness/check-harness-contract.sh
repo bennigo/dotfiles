@@ -48,21 +48,33 @@ done
 
 # ── C2: no foreign project trees ──────────────────────────────────────
 echo "[C2] no non-canonical dirs in ~/.claude/projects"
-bad=$(find -H "$PROJECTS/" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C grep -vE '^-[A-Za-z0-9-]*$' || true)
-# Claude Code itself creates <canonical>.<16 hex> dirs for connector downloads. Without a memory/ inside, nothing is
-# hidden from the other harness: warn only (H-033).
-cc_own=""; foreign=""
-while IFS= read -r b; do
-  [ -n "$b" ] || continue
-  if LC_ALL=C grep -qE '^-[A-Za-z0-9-]*\.[0-9a-f]{16}$' <<<"$b" && [ ! -e "$PROJECTS/$b/memory" ] && [ ! -L "$PROJECTS/$b/memory" ]; then
-    cc_own+="$b"$'\n'
-  else foreign+="$b"$'\n'; fi
-done <<<"$bad"
-cc_own=${cc_own%$'\n'}; bad=${foreign%$'\n'}
-[ -z "$cc_own" ] || warn "$(printf '%s\n' "$cc_own" | wc -l) Claude Code hash-suffixed dirs without memory (harmless)"
-if [ -z "$bad" ]; then pass "no foreign project dirs"
-else fail "$(printf '%s\n' "$bad" | wc -l) non-canonical dirs"; while read -r b; do
-  n=$(find "$PROJECTS/$b/memory" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l); detail "$b ($n memory files)"; done <<<"$bad"; fi
+# Claude Code itself creates <canonical>.<16 lowercase hex> dirs for connector downloads. When lstat proves there is no
+# memory inside, nothing is hidden from the other harness: warn only (H-033). Any other lookup error fails.
+# Python, not find|grep: names are compared whole, so an embedded newline cannot hide a dir (pi-0035).
+if c2_out=$(python3 -I - "$PROJECTS" <<'PY'
+import os, re, sys
+def show(s): return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in s)
+def memory_state(path):
+    mem = os.path.join(path, "memory")
+    try: os.lstat(mem)
+    except FileNotFoundError: return None
+    except OSError as e: return f"memory not checkable: {e.strerror}"
+    try: return f"{sum(f.endswith('.md') for f in os.listdir(mem))} memory files"
+    except OSError as e: return f"memory not readable: {e.strerror}"
+with os.scandir(sys.argv[1]) as it:
+    dirs = sorted((e for e in it if e.is_dir(follow_symlinks=False)), key=lambda e: e.name)
+for e in dirs:
+    if re.fullmatch(r"-[A-Za-z0-9-]*", e.name): continue
+    state = memory_state(e.path)
+    own = state is None and re.fullmatch(r"-[A-Za-z0-9-]*\.[0-9a-f]{16}", e.name)
+    print("own" if own else "foreign", f"{show(e.name)} ({state or '0 memory files'})", sep="\t")
+PY
+); then
+  own_n=$(grep -c '^own' <<<"$c2_out" || true); foreign_n=$(grep -c '^foreign' <<<"$c2_out" || true)
+  [ "$own_n" -eq 0 ] || warn "$own_n Claude Code hash-suffixed dirs without memory (harmless)"
+  if [ "$foreign_n" -eq 0 ]; then pass "no foreign project dirs"
+  else fail "$foreign_n non-canonical dirs"; while IFS= read -r l; do detail "$l"; done < <(sed -n 's/^foreign\t//p' <<<"$c2_out"); fi
+else fail "could not list $PROJECTS"; fi
 
 # ── C3/C4/C5: index + schema per memory dir ───────────────────────────
 echo "[C3-C5] memory index and entry schema (canonical dirs only)"

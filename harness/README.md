@@ -25,6 +25,8 @@
 - `test-ki-check.sh` — H-021 regression for that check: runs the exact `[C12/§9]` section against isolated fixtures (deployed
   config passes; a trailing `"*": "allow"`, shadowed credential paths, a missing proxy-name deny, CC deny/ask gaps, project
   bypasses and an unloadable manager all fail). `./harness/test-ki-check.sh`
+- `test-c2-check.sh` — H-033 regression for `[C2]`: runs the exact section against temp trees, including a trailing newline in
+  the name and an unsearchable dir (pi-0035). `./harness/test-c2-check.sh`
 
 Memory writers share a **persistent** `memory/.lock` inode. Never remove it or infer ownership from its age: the OS releases the advisory lock on descriptor closure. Pi uses a no-fork `flock` helper with a readiness handshake and releases it via stdin EOF. Missing `flock` fails closed. **Reload/restart every Pi session after installing H-020**; an old writer can still unlink the inode and break mutual exclusion.
 
