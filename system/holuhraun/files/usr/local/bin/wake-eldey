@@ -1,0 +1,22 @@
+#!/bin/bash
+# Wake eldey from sleep with a magic packet, then wait until it answers.
+# Works from suspend only, not when eldey is shut down or hibernating.
+# Addresses are in /etc/wake-eldey.conf (MAC=, LAN=, TS=), not here: the dotfiles are public.
+CONF=/etc/wake-eldey.conf
+# shellcheck source=/dev/null
+. "$CONF" 2>/dev/null
+[ -n "$MAC" ] && [ -n "$LAN" ] && [ -n "$TS" ] || { echo "Set MAC, LAN and TS in $CONF"; exit 1; }
+SEND=/usr/local/libexec/etherwake-net-raw
+
+answers() { ping -c1 -W1 "$LAN" >/dev/null 2>&1 || ping -c1 -W1 "$TS" >/dev/null 2>&1; }
+
+if answers; then echo "eldey is already awake."; exit 0; fi
+dev=$(ip route get "$LAN" | grep -oP 'dev \K\S+')
+[ -n "$dev" ] || { echo "No route to the home network."; exit 1; }
+echo "Waking eldey through $dev ..."
+for i in $(seq 20); do
+  "$SEND" -i "$dev" "$MAC" || { echo "Could not send the wake signal."; exit 1; }
+  if answers; then echo "eldey is awake."; echo "Connect: $TS (Tailscale)"; exit 0; fi
+done
+echo "No answer. eldey may be shut down, away from home, or off the WiFi."
+exit 1

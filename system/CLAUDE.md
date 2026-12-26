@@ -16,6 +16,7 @@ for the dotfiles repository. For general repository usage, see the main `CLAUDE.
 - **`/etc/`**: System configuration files (fstab, hosts, modprobe.d, systemd services)
 - **`/usr/share/wayland-sessions/`**: Desktop session files
 - **`scripts/`**: System management and automation scripts
+- **`holuhraun/`**: Setup scripts and settings for the home server, see `holuhraun/README.md`
 - **`install.txt`**: Complete installation procedures
 
 ## System-Level Fixes
