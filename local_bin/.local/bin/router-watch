@@ -177,7 +177,11 @@ def key_fingerprints(lines: list[str]) -> list[str]:
 # Short-lived helpers of the stock firmware that share a port another daemon
 # already holds. ``asusdiscovery`` is started by ``networkmap`` for a few seconds
 # to look for other ASUS devices, on the UDP port ``infosvr`` always listens on.
-TRANSIENT_LISTENERS = frozenset({"udp 0.0.0.0:9999 asusdiscovery"})
+# ``udhcpc`` gets the WAN address from the provider and opens the DHCP client port
+# only while it renews that address.
+TRANSIENT_LISTENERS = frozenset(
+    {"udp 0.0.0.0:9999 asusdiscovery", "udp 0.0.0.0:68 udhcpc"}
+)
 
 # dnsmasq opens a random UDP port for each name lookup it forwards and closes it
 # when the answer arrives. The router's dnsmasq.conf sets ``min-port=4096``.

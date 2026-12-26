@@ -245,3 +245,14 @@ def test_transient_firmware_listener_is_ignored() -> None:
     # the same program on another port is still reported
     other = base.replace(":9999", ":4444") + "9021/asusdiscovery"
     assert rw.normalise_listeners([other]) == ["udp 0.0.0.0:4444 asusdiscovery"]
+
+
+def test_wan_dhcp_client_port_is_ignored() -> None:
+    def udp(port: int, prog: str) -> str:
+        return f"udp        0      0 0.0.0.0:{port}              0.0.0.0:*                           {prog}"
+
+    lines = [udp(68, "4968/udhcpc"), udp(68, "99/other"), udp(4444, "4968/udhcpc")]
+    assert rw.normalise_listeners(lines) == [
+        "udp 0.0.0.0:4444 udhcpc",
+        "udp 0.0.0.0:68 other",
+    ]
