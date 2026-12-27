@@ -8,6 +8,21 @@
         install_recommends: false
       become: true
 
+    # GMT's working files end in ".ps-", which Ubuntu's rules for Ghostscript do not know. The same exception as on eldey.
+    - name: Let Ghostscript read GMT's own folder
+      ansible.builtin.copy:
+        content: "owner @{HOME}/.gmt/** rwk,\n"
+        dest: /etc/apparmor.d/local/gs
+        mode: "0644"
+      register: apps_gs
+      become: true
+
+    - name: Use the new rule
+      ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/gs
+      when: apps_gs is changed
+      changed_when: true
+      become: true
+
     - name: Google's key
       ansible.builtin.copy:
         src: google-chrome.asc
