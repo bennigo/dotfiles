@@ -45,9 +45,9 @@ keep)
 undo)
     [ -e "$S/complete" ] || { echo "Nothing to undo."; exit 1; }
     for p in "${PATHS[@]}"; do
-        rm -rf "${R:?}/$p.undo-new"
+        rm -rf "$R/$p.undo-new"
         [ ! -e "$S/$p" ] || cp -a "$S/$p" "$R/$p.undo-new"
-        rm -rf "${R:?}/$p"
+        rm -rf "$R/$p"
         [ ! -e "$R/$p.undo-new" ] || mv "$R/$p.undo-new" "$R/$p"
     done
     if grep -q '^ENABLED=yes' "$R/etc/ufw/ufw.conf"; then ufw --force enable; else ufw --force disable; fi || true

@@ -99,3 +99,24 @@ def test_nothing_happens_without_arm(machine: Machine) -> None:
     assert machine.run("undo") != 0
     assert machine.run("keep") != 0
     assert machine.settings() == OLD
+
+
+def test_works_as_root_on_the_real_paths(machine: Machine) -> None:
+    """Like the real machine: no test folder set, root, and /etc and /var themselves."""
+    (machine.root / "var/lib").mkdir(parents=True)
+
+    def real(*args: str) -> subprocess.CompletedProcess[str]:
+        root = machine.root
+        box = ["bwrap", "--unshare-user", "--uid", "0", "--dev-bind", "/", "/"]
+        box += ["--bind", f"{root}/etc", "/etc", "--bind", f"{root}/var", "/var"]
+        env = {k: v for k, v in machine.env.items() if k != "ACCESS_UNDO_ROOT"}
+        return subprocess.run(
+            [*box, SCRIPT, *args], env=env, capture_output=True, text=True, check=False
+        )
+
+    armed = real("arm", "15")
+    assert armed.returncode == 0, armed.stderr
+    machine.change()
+    undone = real("undo")
+    assert undone.returncode == 0, undone.stderr
+    assert machine.settings() == OLD
