@@ -1,0 +1,19 @@
+- name: Close the firewall
+  ansible.builtin.command: ufw delete allow in on tailscale0 to any port {{ notify_port }} proto tcp
+  register: notify_rule
+  changed_when: "'Could not delete' not in notify_rule.stdout"
+  become: true
+
+- name: Remove ntfy
+  ansible.builtin.apt:
+    name: ntfy
+    state: absent
+    purge: true
+  become: true
+
+- name: Remove its settings
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: [/etc/systemd/system/ntfy.service.d, /etc/ntfy]
+  become: true

@@ -4,3 +4,4 @@ main_user: bgo
 # Which machine runs each job. Everywhere else the job's timer is turned off. "none" = off everywhere.
 job_owner:
   test-line: holuhraun
+  power-watch: holuhraun

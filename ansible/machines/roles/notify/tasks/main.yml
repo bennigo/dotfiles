@@ -1,0 +1,3 @@
+# ntfy: sends alerts from this machine to the phone. Reachable through Tailscale only.
+- name: Set up or turn off
+  ansible.builtin.include_tasks: "{{ 'on' if modules.notify else 'off' }}.yml"

@@ -3,6 +3,7 @@
 modules:
   core: true
   power: true
+  notify: true
   jobs: true
 
 power_stay_awake: true

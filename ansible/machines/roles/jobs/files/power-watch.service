@@ -1,0 +1,7 @@
+[Unit]
+Description=Tell the phone when this machine runs on battery
+
+[Service]
+Type=oneshot
+StateDirectory=power-watch
+ExecStart=%h/.local/bin/power-watch

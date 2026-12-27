@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Tell the phone when this machine runs on battery: after 5 minutes, again at 50, 30 and 15%, and when power is back.
+# Looks at whether the battery drains, not whether a charger is plugged in: a charger that is too weak also counts.
+set -euo pipefail
+bat=${POWER_WATCH_BATTERY:-/sys/class/power_supply/BAT0}
+url=${POWER_WATCH_URL:-http://localhost:2586/$(uname -n)}
+state=${STATE_DIRECTORY:-$HOME/.local/state/power-watch}/state
+now=${POWER_WATCH_NOW:-$(date +%s)}
+wait=300
+
+send() { # title, priority, text
+    curl -fsS -m 10 -o /dev/null -H "Title: $1" -H "Priority: $2" -H "Tags: battery" -d "$3" "$url"
+}
+save() { printf '%s %s\n' "$since" "$sent" >"$state.new" && mv "$state.new" "$state"; }
+
+mkdir -p "$(dirname "$state")"
+since=0 sent=0 # since: draining since when. sent: the lowest level already reported, 0 = nothing yet
+[ ! -s "$state" ] || read -r since sent <"$state"
+status=$(<"$bat/status") level=$(<"$bat/capacity")
+name=$(uname -n)
+
+case $status in
+Discharging)
+    [ "$since" != 0 ] || { since=$now; save; }
+    [ $((now - since)) -ge $wait ] || exit 0
+    reached=100
+    for l in 50 30 15; do [ "$level" -gt $l ] || reached=$l; done
+    if [ "$sent" = 0 ] || [ $reached -lt "$sent" ]; then
+        prio=high
+        [ $reached -gt 30 ] || prio=urgent
+        send "$name is running on battery" $prio "$level% left, on battery since $(date -d "@$since" +%H:%M). Check the charger and the cable."
+        sent=$reached
+        save
+    fi
+    ;;
+Charging | Full | "Not charging")
+    if [ "$sent" != 0 ]; then send "$name has power again" default "$level%, ${status,,}."; fi
+    since=0 sent=0
+    save
+    ;;
+esac

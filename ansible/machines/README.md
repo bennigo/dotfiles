@@ -18,6 +18,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 |---|---|
 | `core` | basic programs, machine name, jobs run without anyone logged in. Cannot be turned off |
 | `power` | stay awake with the lid closed, limit the battery charge |
+| `notify` | alerts to the phone with `ntfy`, through Tailscale only. Any job can send: `curl -d "text" localhost:2586/$(hostname)` |
 | `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else |
 
 - A module is `true` (set up), `false` (turn off and remove its settings) or not listed (leave alone).

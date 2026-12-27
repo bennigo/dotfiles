@@ -1,0 +1,6 @@
+base-url: "http://{{ inventory_hostname }}:{{ notify_port }}"
+listen-http: ":{{ notify_port }}"
+# Kept on disk, so the phone gets what it missed while it was off.
+cache-file: "/var/lib/ntfy/cache.db"
+cache-duration: "72h"
+web-root: "disable"

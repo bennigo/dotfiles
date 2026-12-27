@@ -1,0 +1,54 @@
+# Settings first: installing the package starts the program.
+- name: Folders for the settings
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [/etc/ntfy, /etc/systemd/system/ntfy.service.d]
+  become: true
+
+- name: Settings
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: server.yml, dest: /etc/ntfy/server.yml }
+    - { src: state.conf, dest: /etc/systemd/system/ntfy.service.d/state.conf }
+  become: true
+  notify: Restart ntfy
+
+- name: Install ntfy
+  ansible.builtin.apt:
+    name: ntfy
+    install_recommends: false
+  become: true
+  register: notify_package
+
+- name: Start it now and at every startup
+  ansible.builtin.systemd_service:
+    name: ntfy
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+  when: not (ansible_check_mode and notify_package is changed)
+
+- name: Let devices on Tailscale reach it
+  ansible.builtin.command: ufw allow in on tailscale0 to any port {{ notify_port }} proto tcp comment 'ntfy alerts'
+  register: notify_rule
+  changed_when: "'Skipping' not in notify_rule.stdout"
+  become: true
+
+- name: Apply changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: "Check: it answers"
+  ansible.builtin.uri:
+    url: http://localhost:{{ notify_port }}/v1/health
+    return_content: true
+  register: notify_health
+  until: notify_health.status == 200
+  retries: 10
+  delay: 1
+  when: not ansible_check_mode
