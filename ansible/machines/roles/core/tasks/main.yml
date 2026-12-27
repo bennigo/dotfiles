@@ -1,0 +1,38 @@
+# Name, basic programs, and jobs that run without anyone logged in.
+- name: Stop if someone tries to turn core off
+  ansible.builtin.assert:
+    that: modules.core
+    fail_msg: core cannot be turned off
+    quiet: true
+
+- name: Install basic programs
+  ansible.builtin.apt:
+    name: "{{ core_packages }}"
+    install_recommends: false
+  become: true
+
+- name: Machine name
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+    use: systemd
+  become: true
+
+- name: Machine name in /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1 {{ inventory_hostname }}"
+  become: true
+
+- name: Keep cloud-init from changing the name back
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/99-preserve-hostname.cfg
+    content: "preserve_hostname: true\n"
+    mode: "0644"
+  become: true
+
+- name: Let the user's jobs run when nobody is logged in
+  ansible.builtin.command: loginctl enable-linger {{ main_user }}
+  args:
+    creates: /var/lib/systemd/linger/{{ main_user }}
+  become: true

@@ -1,0 +1,3 @@
+# Stay awake with the lid closed, and limit how full the battery is charged.
+- name: Set up or turn off
+  ansible.builtin.include_tasks: "{{ 'on' if modules.power else 'off' }}.yml"

@@ -1,0 +1,27 @@
+# Timers of the user. A timer runs only on the machine that owns it in job_owner.
+- name: Folder for the user's units
+  ansible.builtin.file:
+    path: "{{ jobs_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Install the jobs
+  ansible.builtin.copy:
+    src: "{{ item.0 }}.{{ item.1 }}"
+    dest: "{{ jobs_dir }}/{{ item.0 }}.{{ item.1 }}"
+    mode: "0644"
+  loop: "{{ job_owner.keys() | product(['service', 'timer']) }}"
+  register: jobs_files
+
+- name: Turn each timer on at its owner, off elsewhere
+  ansible.builtin.systemd_service:
+    name: "{{ item.key }}.timer"
+    scope: user
+    daemon_reload: "{{ jobs_files is changed }}"
+    enabled: "{{ modules.jobs and item.value == inventory_hostname }}"
+    state: "{{ 'started' if modules.jobs and item.value == inventory_hostname else 'stopped' }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+  loop: "{{ job_owner | dict2items }}"
+  # In a dry run the files are not there yet, so there is nothing to ask systemd about.
+  when: not (ansible_check_mode and jobs_files is changed)

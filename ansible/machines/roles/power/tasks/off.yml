@@ -1,0 +1,19 @@
+- name: Follow the lid again
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d/50-server-lid.conf
+    state: absent
+  become: true
+  notify: Reload logind
+
+- name: Allow sleep again
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.target"
+    masked: false
+  loop: "{{ power_sleep_targets }}"
+  become: true
+
+- name: Remove the battery limit (full charge after the next restart)
+  ansible.builtin.file:
+    path: /etc/udev/rules.d/60-battery-limit.rules
+    state: absent
+  become: true

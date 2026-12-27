@@ -1,0 +1,46 @@
+# Set up this machine from the modules listed in inventory/host_vars/<name>.yml. See README.md.
+- name: Set up this machine
+  hosts: all
+  gather_facts: false
+
+  pre_tasks:
+    - name: Read facts about the machine
+      ansible.builtin.setup:
+        gather_subset: [min]
+
+    - name: Stop if this is not the chosen machine
+      ansible.builtin.assert:
+        that: ansible_facts.hostname == inventory_hostname
+        fail_msg: "This is {{ ansible_facts.hostname }}, not {{ inventory_hostname }}. Use --limit {{ ansible_facts.hostname }}"
+        quiet: true
+      any_errors_fatal: true
+
+    - name: Look for changes that are not committed
+      ansible.builtin.command: git -C {{ playbook_dir | quote }} status --porcelain -- .
+      register: uncommitted
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Stop if the code is not committed
+      ansible.builtin.assert:
+        that: uncommitted.stdout == ''
+        fail_msg: "Not committed:\n{{ uncommitted.stdout }}"
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: Stop on an unknown module name
+      ansible.builtin.assert:
+        that: modules.keys() | difference(module_order) | length == 0
+        fail_msg: "Not in module_order: {{ modules.keys() | difference(module_order) | join(', ') }}"
+        quiet: true
+
+  tasks:
+    - name: Run the modules
+      ansible.builtin.include_role:
+        name: "{{ module }}"
+      loop: "{{ module_order | select('in', modules) | select('in', (only | default(module_order | join(','))).split(',')) }}"
+      loop_control:
+        loop_var: module
+
+  vars:
+    module_order: [core, power, jobs]

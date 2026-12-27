@@ -1,0 +1,1 @@
+jobs_dir: "{{ ansible_facts.user_dir }}/.config/systemd/user"

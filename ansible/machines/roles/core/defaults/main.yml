@@ -1,0 +1,11 @@
+core_packages:
+  - ansible-core
+  - curl
+  - git
+  - git-crypt
+  - gnupg
+  - htop
+  - jq
+  - rsync
+  - stow
+  - vim

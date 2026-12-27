@@ -2,6 +2,9 @@
 
 Profile-based bootstrap system for automated Ubuntu/Linux setup with hardware detection.
 
+**New, modular setup for each machine: `machines/README.md`.** holuhraun uses it; everything below is the old playbook, still
+used for eldey.
+
 ## Quick Start
 
 ```bash

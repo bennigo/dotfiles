@@ -1,0 +1,7 @@
+[Unit]
+Description=Test job: writes one line, to show where jobs run
+
+[Service]
+Type=oneshot
+StateDirectory=test-line
+ExecStart=/bin/sh -c 'echo "$(date -Is) $(uname -n)" >> "$STATE_DIRECTORY/log"'

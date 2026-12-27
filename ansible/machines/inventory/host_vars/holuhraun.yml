@@ -1,0 +1,10 @@
+# Always-on main machine at home.
+# true = set up, false = turn off and remove its settings, not listed = leave alone.
+modules:
+  core: true
+  power: true
+  jobs: true
+
+power_stay_awake: true
+power_battery_start: 75
+power_battery_stop: 80

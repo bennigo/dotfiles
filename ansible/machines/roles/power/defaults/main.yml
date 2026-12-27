@@ -1,0 +1,4 @@
+power_stay_awake: false
+power_battery_start: 75
+power_battery_stop: 80
+power_sleep_targets: [sleep, suspend, hibernate, hybrid-sleep, suspend-then-hibernate]

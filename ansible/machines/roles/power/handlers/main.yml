@@ -1,0 +1,10 @@
+- name: Reload logind
+  ansible.builtin.systemd_service:
+    name: systemd-logind
+    state: reloaded
+  become: true
+
+- name: Apply battery limit
+  ansible.builtin.shell: udevadm control --reload && udevadm trigger --settle --subsystem-match=power_supply
+  become: true
+  changed_when: true

@@ -1,0 +1,1 @@
+SUBSYSTEM=="power_supply", KERNEL=="BAT0", ATTR{charge_control_start_threshold}="{{ power_battery_start }}", ATTR{charge_control_end_threshold}="{{ power_battery_stop }}"

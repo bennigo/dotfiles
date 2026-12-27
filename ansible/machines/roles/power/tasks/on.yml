@@ -1,0 +1,38 @@
+- name: Ignore the lid
+  ansible.builtin.copy:
+    src: 50-server-lid.conf
+    dest: /etc/systemd/logind.conf.d/50-server-lid.conf
+    mode: "0644"
+  become: true
+  when: power_stay_awake
+  notify: Reload logind
+
+- name: Block every kind of sleep
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.target"
+    masked: true
+  loop: "{{ power_sleep_targets }}"
+  become: true
+  when: power_stay_awake
+
+- name: Limit the battery charge
+  ansible.builtin.template:
+    src: 60-battery-limit.rules
+    dest: /etc/udev/rules.d/60-battery-limit.rules
+    mode: "0644"
+  become: true
+  notify: Apply battery limit
+
+- name: Apply changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the battery limit in use
+  ansible.builtin.slurp:
+    src: /sys/class/power_supply/BAT0/charge_control_end_threshold
+  register: power_limit
+
+- name: "Check: the battery limit is in use"
+  ansible.builtin.assert:
+    that: power_limit.content | b64decode | int == power_battery_stop
+    quiet: true
+  when: not ansible_check_mode
