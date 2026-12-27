@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Fill a USB stick with what a blank laptop needs to open the password store, and prove that it works.
+#
+#   recovery-stick write DIR [--extra FILE]...   write to the stick mounted at DIR, then test it
+#   recovery-stick test  DIR                     test a stick (do this after plugging it in again)
+#
+# On the stick (DIR/recovery): the private GPG key (still locked with its passphrase), the pass folder, README.txt,
+# checksums and any --extra files. The previous copy stays in DIR/recovery.old.
+# Never keep the passphrase with the stick.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+usage() { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
+
+STORE="${PASSWORD_STORE_DIR:-$HOME/.password-store}"
+WORK=""
+cleanup() {
+    [ -n "$WORK" ] || return 0
+    GNUPGHOME="$WORK/gnupg" gpgconf --kill all >/dev/null 2>&1 || true
+    rm -rf -- "$WORK"
+}
+trap cleanup EXIT
+
+check_stick() {
+    [ -d "$1" ] && [ -w "$1" ] || die "$1 is not a folder I can write to"
+    [ "${RECOVERY_STICK_ANY_DIR:-}" = 1 ] && return 0 # only for the automatic tests
+    mountpoint -q -- "$1" || die "$1 is not a mounted stick. See: lsblk -o NAME,SIZE,LABEL,MOUNTPOINT"
+    local hot
+    hot=$(lsblk -dno HOTPLUG -- "$(findmnt -no SOURCE --target "$1")" | tr -d ' ')
+    [ "$hot" = 1 ] || die "$1 is not on a removable drive"
+}
+
+# Forget what is in memory, so that reading really comes from the stick.
+forget_cache() { find "$1" -type f -exec dd if={} iflag=nocache count=0 status=none \; 2>/dev/null || true; }
+
+test_copy() {
+    local d=$1 pin n=0 bad=0 f
+    [ -f "$d/SHA256SUMS" ] || die "no recovery copy in $d"
+    forget_cache "$d"
+    (cd "$d" && sha256sum --quiet -c SHA256SUMS) || die "files on the stick are damaged or missing"
+    echo "  files undamaged"
+
+    WORK=$(mktemp -d "${XDG_RUNTIME_DIR:-/dev/shm}/recovery.XXXXXX") # in memory, removed at the end
+    mkdir "$WORK/gnupg" "$WORK/store"
+    pin=$(grep -hs '^pinentry-program' "${GNUPGHOME:-$HOME/.gnupg}/gpg-agent.conf" || true)
+    printf '%s\n' "$pin" 'default-cache-ttl 300' 'max-cache-ttl 300' >"$WORK/gnupg/gpg-agent.conf"
+    tar -xf "$d/password-store.tar" -C "$WORK/store"
+    GNUPGHOME="$WORK/gnupg" gpg --batch --quiet --import "$d/gpg-private-key.asc" 2>/dev/null ||
+        die "the GPG key on the stick cannot be imported"
+
+    echo "  opening every password, using only the stick (type your passphrase)"
+    while IFS= read -r -d '' f; do
+        n=$((n + 1))
+        if ! GNUPGHOME="$WORK/gnupg" gpg --quiet --decrypt "$f" >/dev/null 2>&1; then
+            bad=$((bad + 1))
+            [ "$n" = 1 ] && die "the first password did not open. Wrong passphrase, or the wrong key on the stick"
+            echo "  cannot open: ${f#"$WORK/store/"}" >&2
+        fi
+    done < <(find "$WORK/store" -name .git -prune -o -name '*.gpg' -type f -print0)
+    cleanup
+    WORK=""
+    [ "$n" -gt 0 ] || die "no passwords on the stick"
+    [ "$bad" = 0 ] || die "$bad of $n passwords did not open"
+    echo "  all $n passwords open"
+}
+
+write_copy() {
+    local mp=$1 new="$1/recovery.new" ids packets f
+    shift
+    [ -f "$STORE/.gpg-id" ] || die "no password store in $STORE"
+    mapfile -t ids < <(find "$STORE" -name .git -prune -o -name .gpg-id -exec sed 's/[[:space:]]*#.*//' {} + | grep . | sort -u)
+    f=$(find "$STORE" -name .git -prune -o -type f ! -name '*.gpg' ! -name '.gpg-id' ! -name '.git*' -print)
+    [ -z "$f" ] || die "files in the store that are not encrypted: $f"
+
+    rm -rf -- "$new"
+    mkdir "$new"
+    echo "Writing to $mp"
+    gpg --armor --export-secret-keys "${ids[@]}" >"$new/gpg-private-key.asc"
+    [ -s "$new/gpg-private-key.asc" ] || die "no private key was exported"
+    # Every key and subkey must be locked with a passphrase.
+    packets=$(gpg --batch --list-packets "$new/gpg-private-key.asc" 2>/dev/null)
+    if [ "$(grep -cE '^:secret (sub )?key packet' <<<"$packets")" != "$(grep -cE '^[[:space:]]+iter\+salt S2K' <<<"$packets")" ]; then
+        rm -rf -- "$new"
+        die "the GPG key has no passphrase. It was not left on the stick"
+    fi
+    tar -cf "$new/password-store.tar" -C "$STORE" .
+    for f in "$@"; do cp -- "$f" "$new/"; done
+    cat >"$new/README.txt" <<EOF
+Recovery copy, written $(date +%F) on $(uname -n).
+
+You need the passphrase of the GPG key. It is not on this stick.
+
+On a blank Linux machine, in this folder:
+
+  sudo apt install gnupg pass git git-crypt
+  gpg --import gpg-private-key.asc
+  mkdir -p ~/.password-store
+  tar -xf password-store.tar -C ~/.password-store
+  pass                       lists everything
+  pass show recovery/github  GitHub codes, if the phone is lost too
+
+Then follow ansible/FIRST_RUN.md in https://github.com/bennigo/dotfiles
+
+If pass says a key is not trusted when saving a new password:
+  gpg --edit-key KEY     then: trust, 5, quit
+
+A file named *luks-header* is the start of an encrypted disk. Use it only if that disk
+no longer accepts its password: cryptsetup luksHeaderRestore (it overwrites the start of the disk).
+EOF
+    (cd "$new" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
+    sync -f "$new"
+
+    echo "Testing the new copy"
+    test_copy "$new"
+    rm -rf -- "$mp/recovery.old"
+    [ ! -d "$mp/recovery" ] || mv -- "$mp/recovery" "$mp/recovery.old"
+    mv -- "$new" "$mp/recovery"
+    sync -f "$mp"
+    echo "DONE. Remove the stick safely, plug it in again and run: recovery-stick test $mp"
+}
+
+[ $# -gt 0 ] || usage 1
+cmd=$1
+shift
+case $cmd in
+-h | --help) usage ;;
+write | test) ;;
+*) usage 1 ;;
+esac
+[ $# -gt 0 ] || usage 1
+dir=${1%/}
+shift
+extra=()
+while [ $# -gt 0 ]; do
+    [ "$1" = --extra ] && [ -f "${2:-}" ] || die "expected --extra FILE, and the file must exist"
+    extra+=("$2")
+    shift 2
+done
+check_stick "$dir"
+if [ "$cmd" = write ]; then
+    write_copy "$dir" "${extra[@]}"
+else
+    echo "Testing $dir/recovery"
+    test_copy "$dir/recovery"
+    echo "OK. Written $(date -r "$dir/recovery/SHA256SUMS" +%F)"
+fi
