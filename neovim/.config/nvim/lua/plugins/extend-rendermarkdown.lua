@@ -163,7 +163,7 @@ return {
     -- Disable obsidian.nvim's own UI extmarks (render-markdown handles rendering).
     -- require() triggers lazy.nvim's module auto-load, which runs obsidian.nvim's
     -- setup() and sets the global Obsidian state. get_client().opts is deprecated.
-    require("obsidian")
+    pcall(require, "obsidian") -- not loaded on machines without the vault
     if rawget(_G, "Obsidian") and Obsidian.opts then
       Obsidian.opts.ui.enable = false
     end
