@@ -107,7 +107,7 @@ available **before** the credentials role runs. Either:
 
 ```bash
 # Option a: clone password store from your remote
-git clone git@github.com:bennigo/pwstore.git ~/.password-store
+git clone git@github.com:bennigo/bgo-pstore.git ~/.password-store
 
 # Option b: rsync from old machine (run on old machine):
 rsync -av ~/.password-store/ bgo@newlaptop:~/.password-store/

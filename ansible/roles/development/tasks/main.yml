@@ -171,6 +171,7 @@
         group: "{{ target_user }}"
         mode: '0600'
       become: no
+      no_log: true
       when:
         - claude_api_key_result.stdout is defined
         - claude_api_key_result.stdout | trim | length > 0
