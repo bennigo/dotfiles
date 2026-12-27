@@ -675,6 +675,8 @@ end
 
 return {
   "obsidian-nvim/obsidian.nvim",
+  -- Machines without the vault: setup would stop with an error on every Markdown file.
+  cond = function() return vim.fn.isdirectory(vim.fn.expand("~/notes/bgovault")) == 1 end,
   -- "epwalsh/obsidian.nvim",
   version = "*", -- recommended, use latest release instead of latest commit
   enabled = true,
