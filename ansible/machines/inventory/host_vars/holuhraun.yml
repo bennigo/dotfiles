@@ -10,6 +10,7 @@ modules:
   shell: true
   toolchains: true
   editor: true
+  desktop: true
   jobs: true
 
 hardware_tpm_unlock: true

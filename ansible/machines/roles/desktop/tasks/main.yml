@@ -1,0 +1,116 @@
+# Sway with the user's setup. Chosen with the gear on the login screen; Ubuntu's own desktop stays as a way in.
+- name: Set up
+  when: modules.desktop
+  block:
+    - name: Install the programs
+      ansible.builtin.apt:
+        name: "{{ desktop_packages }}"
+        install_recommends: false
+      become: true
+
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ desktop_home }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ ['.local/bin', '.config/kanshi', 'Pictures/Screenshots', '.config/systemd/user/graphical-session.target.wants'] + desktop_downloads | map(attribute='dest') | list }}"
+
+    - name: Download the fonts and clipse
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        checksum: "sha256:{{ item.sha256 }}"
+        dest: "{{ desktop_home }}/{{ item.dest }}/{{ item.url | basename }}"
+        mode: "0644"
+      loop: "{{ desktop_downloads }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: desktop_got
+      when: not ansible_check_mode
+
+    - name: Unpack them
+      ansible.builtin.unarchive:
+        src: "{{ item.dest }}"
+        dest: "{{ item.dest | dirname }}"
+        remote_src: true
+      loop: "{{ desktop_got.results | selectattr('changed', 'defined') | selectattr('changed') | list }}"
+      loop_control:
+        label: "{{ item.dest | default('') | basename }}"
+      when: not ansible_check_mode
+
+    - name: Names the setup expects
+      ansible.builtin.file:
+        src: "{{ item.value }}"
+        dest: "{{ desktop_home }}/.local/bin/{{ item.key }}"
+        state: link
+        force: "{{ ansible_check_mode }}"
+      loop: "{{ names | dict2items }}"
+      vars:
+        names:
+          kitty: /usr/bin/kitty
+          kitten: /usr/bin/kitten
+          clipse: "{{ desktop_home }}/.local/opt/clipse-1.2.1/clipse-linux-wayland-amd64"
+
+    - name: Link the settings
+      ansible.builtin.command: >-
+        stow --no-folding -v {{ '-n' if ansible_check_mode else '' }}
+        -d {{ desktop_repo | quote }} -t {{ desktop_home | quote }} {{ item }}
+      loop: "{{ desktop_stow }}"
+      register: desktop_linked
+      changed_when: "'LINK' in desktop_linked.stderr"
+      check_mode: false
+
+    - name: Screens of this machine
+      ansible.builtin.copy:
+        src: "kanshi-{{ inventory_hostname }}"
+        dest: "{{ desktop_home }}/.config/kanshi/config"
+        mode: "0644"
+
+    - name: Services of the desktop
+      ansible.builtin.file:
+        src: "{{ desktop_repo }}/systemd/.config/systemd/user/{{ item }}"
+        dest: "{{ desktop_user_units }}/{{ item }}"
+        state: link
+        force: "{{ ansible_check_mode }}"
+      loop: "{{ desktop_units + ['mako-watcher.service', 'sway-session.target'] }}"
+      register: desktop_unit_links
+
+    - name: Start them with the desktop
+      ansible.builtin.file:
+        src: "{{ desktop_user_units }}/{{ item }}"
+        dest: "{{ desktop_user_units }}/graphical-session.target.wants/{{ item }}"
+        state: link
+        force: "{{ ansible_check_mode }}"
+      loop: "{{ desktop_units }}"
+
+    # Ubuntu's own desktop is a graphical session too, and there they would fail over and over.
+    - name: But only in Sway (folders)
+      ansible.builtin.file:
+        path: "{{ desktop_user_units }}/{{ item }}.d"
+        state: directory
+        mode: "0755"
+      loop: "{{ desktop_units }}"
+
+    - name: But only in Sway
+      ansible.builtin.copy:
+        content: "[Unit]\nConditionEnvironment=SWAYSOCK\n"
+        dest: "{{ desktop_user_units }}/{{ item }}.d/only-in-sway.conf"
+        mode: "0644"
+      loop: "{{ desktop_units }}"
+      register: desktop_dropins
+      when: not ansible_check_mode
+
+    - name: Tell systemd
+      ansible.builtin.systemd_service:
+        scope: user
+        daemon_reload: true
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+      when: not ansible_check_mode and (desktop_unit_links is changed or desktop_dropins is changed)
+
+    - name: Test the Sway settings
+      ansible.builtin.command: sway --validate
+      environment:
+        XDG_CONFIG_HOME: "{{ desktop_home }}/.config"
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+      changed_when: false
+      when: not ansible_check_mode

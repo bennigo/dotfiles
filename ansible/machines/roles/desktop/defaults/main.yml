@@ -1,0 +1,26 @@
+desktop_packages: [acpi, blueman, brightnessctl, eog, ffmpeg, fonts-font-awesome, foot, foot-themes, gnome-calculator, gnome-disk-utility, grim, imv, intel-media-va-driver, kanshi, kitty, libnotify-bin, lxqt-policykit, mako-notifier, mtp-tools, network-manager-applet, pandoc, pavucontrol, playerctl, poppler-utils, pulseaudio-utils, qpdf, qpdfview, ranger, rofi, slurp, sway, swaybg, swayidle, swaylock, swappy, udiskie, waybar, wdisplays, wl-clipboard, wl-mirror, xdg-desktop-portal-wlr, xournalpp, zathura, zathura-pdf-poppler]
+# kanshi is not here: the screens differ between machines, see files/kanshi-<machine>.
+desktop_stow: [foot, grim, kitty, local_bin, mako, mermaid, pandoc, qpdfview, ranger, swappy, sway, waybar]
+desktop_units: [ac-unplug-watch.service, kanshi.service, kanshi-hotplug.service, mako-watcher.path, workspace-placer.service]
+
+desktop_downloads:
+  - name: clipse-1.2.1
+    url: https://github.com/savedra1/clipse/releases/download/v1.2.1/clipse_v1.2.1_linux_wayland_amd64.tar.gz
+    sha256: 0853240cbfa8efc1a73baebf4e202f70dc14c832bb5a8b74c650ab410e294003
+    dest: .local/opt/clipse-1.2.1
+  - name: Hack Nerd Font 3.5.1
+    url: https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/Hack.tar.xz
+    sha256: cdd389472e10e2261520140ff1b382b4f8a226af5fd0b2735b975d31151d9c3c
+    dest: .local/share/fonts/Hack
+  - name: Ubuntu Nerd Font 3.5.1
+    url: https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/Ubuntu.tar.xz
+    sha256: e84b2dbb9e6303e6ce45f0c80e6a083b31fda329fd0de0dd21fb8f851be141bd
+    dest: .local/share/fonts/Ubuntu
+  - name: Nerd symbols 3.5.1
+    url: https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.tar.xz
+    sha256: 01172f37db8543edb102e5cb5c64101c9f4686630804d49b419aa07b23a69996
+    dest: .local/share/fonts/nerd-symbols
+
+desktop_home: "{{ ansible_facts.user_dir }}"
+desktop_repo: "{{ (playbook_dir + '/../..') | realpath }}"
+desktop_user_units: "{{ desktop_home }}/.config/systemd/user"

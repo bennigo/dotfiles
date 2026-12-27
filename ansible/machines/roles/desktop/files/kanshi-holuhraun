@@ -1,0 +1,11 @@
+# Screens on holuhraun. eldey has its own file in the kanshi package.
+profile laptop {
+    output eDP-1 enable position 0,0
+    exec ~/.config/sway/scripts/workspace-layout.sh default
+}
+profile other {
+    output eDP-1 enable
+    output "* * *" enable
+    ...output * enable
+    exec ~/.config/sway/scripts/workspace-layout.sh default
+}

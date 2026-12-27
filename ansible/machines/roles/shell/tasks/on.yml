@@ -48,7 +48,7 @@
 
 - name: Link herdr's helper programs
   ansible.builtin.file:
-    src: "{{ item }}"
+    src: "{{ item | relpath(shell_home + '/.local/bin') }}"  # relative: stow takes over such links
     dest: "{{ shell_home }}/.local/bin/{{ item | basename }}"
     state: link
     force: "{{ ansible_check_mode }}"
