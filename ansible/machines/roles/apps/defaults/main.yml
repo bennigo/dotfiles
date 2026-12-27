@@ -27,12 +27,27 @@ apps_packages:
   # Icelandic
   - hunspell-is
   - hyphen-is
+  # pictures
+  - gimp
+  - inkscape
+  # shares folders with the phone. Only installed: it starts when its folders have been chosen
+  - syncthing
   # for the ones below
   - flatpak
   - xdg-desktop-portal-gtk
 
 # These versions, and not Ubuntu's, because the user's shortcuts start them by these names.
 apps_flatpaks: [org.libreoffice.LibreOffice, org.zotero.Zotero]
+
+# Straight from the makers.
+apps_snaps:
+  - {name: obsidian, options: --classic}
+  - {name: spotify}
+  - {name: termius-app}
+
+# Has no source of updates: change both lines now and then. The sum is of the file from zoom.us on 2026-12-27.
+apps_zoom_version: 7.3.0.7663
+apps_zoom_sha256: 67ce3b2df8f4476793a89fce8a56b7810f98f4c57ef2946e23e43cd9602a7134
 
 apps_typst_version: 0.15.1
 apps_typst_sha256: a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
