@@ -105,6 +105,17 @@
     backup: yes
   tags: ["base", "environment"]
 
+- name: Check that the work files are unlocked (git-crypt)
+  command: grep -qa GITCRYPT {{ role_path }}/files/work/{{ item }}
+  loop: [fstab.block, hosts.block]
+  register: work_locked
+  changed_when: false
+  check_mode: false
+  failed_when: work_locked.rc != 1
+  become: no
+  when: features.setup_work_infrastructure | default(false)
+  tags: ["base", "filesystem", "network", "hosts", "work"]
+
 - name: Append network filesystem configurations to fstab (work infrastructure)
   block:
     - name: Check if dotfiles fstab content already exists in system fstab
@@ -126,39 +137,7 @@
     - name: Append dotfiles fstab content to system fstab
       blockinfile:
         path: /etc/fstab
-        block: |
-          # Network filesystems added from dotfiles configuration
-          # NOTE: automount options (nofail + x-systemd.automount) are REQUIRED.
-          # With plain "nfs defaults" these mounts block boot ~25s each when off
-          # the vedur.is network/VPN, delaying login and the shell prompt.
-          # x-systemd.automount = mount on first access; nofail = never fail boot.
-          #
-          # soft,timeo=50,retrans=2 = fail a stalled NFS op with EIO after ~15s
-          # instead of hanging a task in uninterruptible D-state. D-state I/O
-          # cannot be frozen, which otherwise makes system suspend abort
-          # ("Device or resource busy") and leaves the laptop awake. ~15s stays
-          # under the 20s kernel freezer window. Trade-off: GPS jobs may see
-          # read/write EIO during a real network stall (acceptable; mostly reads).
-          #
-          granit.vedur.is:/mnt/sdc1/sk2 /mnt_data/sildata nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          granit.vedur.is:/mnt/sdd1/sil/trem /mnt_data/tremdata nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          ananas.vedur.is:/gps/gpsdata /mnt_data/rawgpsdata nfs mountvers=3,auto,soft,timeo=50,retrans=2,nofail,nolock,tcp,ro,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          frumgogn02.vedur.is:/home/vmfrum/vmgogn01/frumgogn /mnt_data/hytrodata nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          # #gpsplot.vedur.is:/home/gpsops/rtklib-run/data /mnt_data/rtgpsdata nfs defaults 0 0
-          rtk.vedur.is:/home/gpsops/rtklib-run/data /mnt_data/rtgpsdata nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          #
-          # gpsplot.vedur.is:/exports/gpstimes /mnt_data/gpsdata nfs defaults 0 0
-          okada.vedur.is:/D/GMT/TOT/ /mnt_data/gpsdata nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          gpsplot.vedur.is:/exports/share /mnt_data/datashare nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          gpsplot.vedur.is:/home/gpsops/gamit-times /mnt_data/gps nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-          gpsplot.vedur.is:/home/gpsops/.gpsconfig /mnt_data/gpsconfig nfs soft,timeo=50,retrans=2,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=10 0 0
-
-          #nas
-          #//nas.vedur.is/export/joklar /mnt/joklar cifs credentials=/root/.smbcredentials,iocharset=utf8,sec=ntlm,_netdev,domain=vi 0 0
-          #//nas.vedur.is/vatn /mnt/nas/vatn cifs credentials=/root/.smbcredentials,iocharset=utf8,sec=ntlm,_netdev,domain=VI,vers=1.0 0 0
-          #//nas.vedur.is/vatn /mnt/nas/vatn cifs credentials=/root/.smbcredentials,iocharset=utf8,domain=VI,vers=1.0 0 0
-          #nas.vedur.is:/export/joklar /mnt/joklar nfs defaults 0 0
-          #nas.vedur.is:/export/luk/gogn/haedarlikon/ /mnt/haedarlikon nfs defaults 0 0
+        block: "{{ lookup('file', 'work/fstab.block') }}"
         marker: "# {mark} ANSIBLE MANAGED BLOCK - Network filesystems"
         insertafter: EOF
         backup: yes
@@ -222,35 +201,7 @@
     - name: Append dotfiles hosts content to system hosts file
       blockinfile:
         path: /etc/hosts
-        block: |
-          # vedur.is network hosts added from dotfiles configuration
-          #
-          #vedur
-          #130.208.84.248    oskugos.vedur.is       oskugos
-          10.91.10.129      oskugos.vedur.is       oskugos
-          #10.91.10.191      klosigar.dyn.vedur.is  klosigar
-          10.91.10.243      eldkeila.vedur.is      eldkeila
-          10.91.10.236      aska.vedur.is          aska
-          10.170.100.187    vi-tos-api.vedur.is    tos
-
-          # servers
-          10.170.80.8	      gpsplot.vedur.is       gpsplot
-          10.170.80.4       rtk.vedur.is           rtk
-          10.170.80.6       bernese.vedur.is       bernese
-          10.170.80.7       rek.vedur.is           rek
-          #10.170.80.2       rekold.vedur.is        rekold
-          10.250.251.5      hildur.vedur.is        hildur
-          10.170.80.3       okada.vedur.is         okada
-          10.170.100.38     sarpur.vedur.is        sarpur
-          130.208.87.145	  brunnur.vedur.is       brunnur
-
-          # servers DMZ
-          130.208.87.160    ntrcaster.vedur.is     ntrcaster
-
-          #Hí
-          130.208.140.137   strokkur.raunvis.hi.is strokkur
-          130.208.143.214   dyngja.rhi.hi.is       dyngja
-          130.208.165.26	  askja.rhi.hi.is	 askja
+        block: "{{ lookup('file', 'work/hosts.block') }}"
         marker: "# {mark} ANSIBLE MANAGED BLOCK - Network hosts"
         insertafter: EOF
         backup: yes

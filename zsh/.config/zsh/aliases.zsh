@@ -12,24 +12,13 @@ alias v='nvim'
 # Remarkable
 # alias restream='restream -p'
 
-alias rek='TERM=xterm-256color ssh gpsops@rek.vedur.is'
-alias reknew='TERM=xterm-256color ssh bgo@rek-d01.vedur.is'
-alias gpsops_rek='TERM=xterm-256color ssh gpsops@rek-d01.vedur.is'
-alias okada='TERM=xterm-256color ssh gpsops@okada.vedur.is'
-alias sarpur='TERM=xterm-256color ssh gpsops@sarpur.vedur.is'
-alias gpsplot.vedur.is='TERM=xterm-256color ssh -X gpsops@gpsplot.vedur.is'
-alias rtk='TERM=xterm-256color ssh gpsops@rtk.vedur.is'
-alias rplot='TERM=xterm-256color ssh -X gpsops@rplot.vedur.is'
-alias strokkur='TERM=xterm-256color ssh bgo@strokkur.raunvis.hi.is'
-alias cdn='TERM=xterm-256color ssh gpsops@cdn-p01.vedur.is'
-alias plotbgo='TERM=xterm-256color ssh bgo@gpsplot-p01.vedur.is'
-alias insar='TERM=xterm-256color ssh bgo@insar.vedur.is'
-alias brunnur='TERM=xterm-256color ssh pub@brunnur.vedur.is'
+# Work machines: work.zsh (encrypted with git-crypt, this repository is public). Skipped while it is locked.
+_work="$HOME/.config/zsh/work.zsh"
+[[ -r "$_work" ]] && ! LC_ALL=C command grep -qa GITCRYPT "$_work" && source "$_work"
+unset _work
+
 alias glass='TERM=xterm-256color ssh bgo@glass'
 alias holuhraun='TERM=xterm-256color ssh bgo@192.168.50.9'
-alias yang='TERM=xterm-256color ssh bgo@yang-d01.vedur.is'
-alias gpsops_yang='TERM=xterm-256color ssh gpsops@yang-d01.vedur.is'
-alias klosigar='TERM=xterm-256color ssh gpsops@klosigar.dyn.vedur.is'
 
 # Colorize grep output (good for log files)
 alias grep='grep --color=auto'

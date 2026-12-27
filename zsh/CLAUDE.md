@@ -8,6 +8,7 @@ Shell configuration with Zap plugin manager, modular aliases/exports, and Waylan
 zsh/.config/zsh/
 ├── .zshrc            # Main config: Zap plugins, keybinds, tool integrations
 ├── aliases.zsh       # Command aliases (SSH hosts, safety wrappers, navigation)
+├── work.zsh          # Work SSH aliases + DB host names (git-crypt; sourced by aliases.zsh, skipped while locked)
 ├── exports.zsh       # Environment variables, PATH, credentials, Wayland fix
 ├── aliases-claude.zsh # Claude Code launch tiers (cc/cca/ccf/ccp/ccl)
 ├── aliases-ai.zsh    # Claude Code w/ alt backends: cc-kimi/cck, cc-deepseek/ccd

@@ -1,0 +1,3 @@
+# Encrypt work host names, addresses and drives: this repository is PUBLIC. Same git-crypt as ssh/ and rclone/.
+etc/hosts filter=git-crypt diff=git-crypt
+etc/fstab filter=git-crypt diff=git-crypt

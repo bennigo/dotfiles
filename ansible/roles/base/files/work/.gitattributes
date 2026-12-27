@@ -1,0 +1,2 @@
+# Encrypt work host names, addresses and drives: this repository is PUBLIC.
+*.block filter=git-crypt diff=git-crypt

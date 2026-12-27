@@ -76,16 +76,16 @@ if [[ -f ~/.pgpass ]]; then
   # Local database - WRITE access
   export LOCAL_POSTGRES_URL=$(pg_url "localhost" "bgo")
 
-  # Production read-only databases
-  export PROD_GAS_URL=$(pg_url "pgread.vedur.is" "gas")
-  export PROD_SKJALFTALISA_URL=$(pg_url "pgread.vedur.is" "skjalftalisa")
-  export PROD_TOS_URL=$(pg_url "pgread.vedur.is" "tos")
+  # Production read-only databases (WORK_DB_* host names come from work.zsh, sourced in aliases.zsh)
+  export PROD_GAS_URL=$(pg_url "${WORK_DB_PROD_GAS:-}" "gas")
+  export PROD_SKJALFTALISA_URL=$(pg_url "${WORK_DB_PROD_SKJALFTALISA:-}" "skjalftalisa")
+  export PROD_TOS_URL=$(pg_url "${WORK_DB_PROD_TOS:-}" "tos")
 
   # Development databases - READ ONLY (treat as production)
-  export DEV_EPOS_URL=$(pg_url "pgdev.vedur.is" "epos")
-  export DEV_GNSS_URL=$(pg_url "pgdev.vedur.is" "gnss-europe-v0-2-9")
-  export DEV_METRICS_URL=$(pg_url "pgdev.vedur.is" "gps_metrics")
-  export GPS_HEALTH_DEV_URL=$(pg_url "pgdev.vedur.is" "gps_health")
+  export DEV_EPOS_URL=$(pg_url "${WORK_DB_DEV_EPOS:-}" "epos")
+  export DEV_GNSS_URL=$(pg_url "${WORK_DB_DEV_GNSS:-}" "gnss-europe-v0-2-9")
+  export DEV_METRICS_URL=$(pg_url "${WORK_DB_DEV_METRICS:-}" "gps_metrics")
+  export GPS_HEALTH_DEV_URL=$(pg_url "${WORK_DB_GPS_HEALTH_DEV:-}" "gps_health")
   export GPS_HEALTH_LOCAL_URL=$(pg_url "localhost" "gps_health")
 fi
 

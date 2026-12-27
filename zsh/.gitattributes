@@ -1,0 +1,2 @@
+# Encrypt work host names: this repository is PUBLIC. Same git-crypt as ssh/ and rclone/.
+.config/zsh/work.zsh filter=git-crypt diff=git-crypt
