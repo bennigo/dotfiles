@@ -1,0 +1,123 @@
+- name: Install the programs
+  ansible.builtin.apt:
+    name: "{{ shell_packages }}"
+    install_recommends: false
+  become: true
+
+- name: Folders
+  ansible.builtin.file:
+    path: "{{ shell_home }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [.local/bin, .local/share, .config/systemd/user/default.target.wants, .config/systemd/user/herdr.service.wants]
+
+# Ubuntu calls them batcat and fdfind.
+- name: Short names for bat and fd
+  ansible.builtin.file:
+    src: "/usr/bin/{{ item.value }}"
+    dest: "{{ shell_home }}/.local/bin/{{ item.key }}"
+    state: link
+    force: "{{ ansible_check_mode }}"
+  loop: "{{ {'bat': 'batcat', 'fd': 'fdfind'} | dict2items }}"
+
+- name: Plugins for zsh
+  ansible.builtin.git:
+    repo: "https://github.com/{{ item.repo }}.git"
+    version: "{{ item.version }}"
+    dest: "{{ shell_home }}/.local/share/zap/{{ item.dest | default('plugins/' + item.repo | basename) }}"
+  loop: "{{ shell_zap }}"
+  loop_control:
+    label: "{{ item.repo }}"
+
+# --no-folding: only files become links, never folders. Otherwise programs would write their own files into this public repository.
+- name: Link the settings
+  ansible.builtin.command: >-
+    stow --no-folding -v {{ '-n' if ansible_check_mode else '' }}
+    -d {{ shell_repo | quote }} -t {{ shell_home | quote }} {{ item }}
+  loop: "{{ shell_stow }}"
+  register: shell_linked
+  changed_when: "'LINK' in shell_linked.stderr"
+  check_mode: false
+
+- name: Install herdr
+  ansible.builtin.get_url:
+    url: "https://github.com/herdrdev/herdr/releases/download/v{{ shell_herdr_version }}/herdr-linux-x86_64"
+    checksum: "sha256:{{ shell_herdr_sha256 }}"
+    dest: "{{ shell_home }}/.local/bin/herdr"
+    mode: "0755"
+
+- name: Link herdr's helper programs
+  ansible.builtin.file:
+    src: "{{ item }}"
+    dest: "{{ shell_home }}/.local/bin/{{ item | basename }}"
+    state: link
+    force: "{{ ansible_check_mode }}"
+  loop: "{{ lookup('ansible.builtin.fileglob', shell_repo + '/local_bin/.local/bin/herdr-*', wantlist=True) | sort }}"
+  loop_control:
+    label: "{{ item | basename }}"
+
+- name: Service for herdr
+  ansible.builtin.copy:
+    src: herdr.service
+    dest: "{{ shell_units }}/herdr.service"
+    mode: "0644"
+  register: shell_unit
+
+- name: Service for herdr's tab names
+  ansible.builtin.file:
+    src: "{{ shell_repo }}/systemd/.config/systemd/user/herdr-tab-namer.service"
+    dest: "{{ shell_units }}/herdr-tab-namer.service"
+    state: link
+    force: "{{ ansible_check_mode }}"
+  register: shell_unit_names
+
+- name: Start both with the machine
+  ansible.builtin.file:
+    src: "{{ shell_units }}/{{ item.unit }}"
+    dest: "{{ shell_units }}/{{ item.with }}.wants/{{ item.unit }}"
+    state: link
+    force: "{{ ansible_check_mode }}"
+  loop:
+    - {unit: herdr.service, with: default.target}
+    - {unit: herdr-tab-namer.service, with: herdr.service}
+  loop_control:
+    label: "{{ item.unit }}"
+
+# Never restarts it: that would close everything open inside.
+- name: Start herdr if it is not running
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    daemon_reload: "{{ shell_unit is changed or shell_unit_names is changed }}"
+    state: started
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+  loop: [herdr.service, herdr-tab-namer.service]
+  when: not ansible_check_mode
+
+- name: Read the name for commits
+  ansible.builtin.command: git config --global --get {{ item.key }}
+  loop: "{{ git_identity | dict2items }}"
+  register: shell_git
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Name for commits
+  ansible.builtin.command: "git config --global {{ item.item.key }} {{ item.item.value | quote }}"
+  loop: "{{ shell_git.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.stdout != item.item.value
+  changed_when: true
+
+- name: Test that zsh starts without complaints
+  ansible.builtin.script: test-zsh
+  changed_when: false
+
+# Last, so a fault above can never leave a login that does not work.
+- name: Zsh as login shell
+  ansible.builtin.user:
+    name: "{{ main_user }}"
+    shell: /usr/bin/zsh
+  become: true

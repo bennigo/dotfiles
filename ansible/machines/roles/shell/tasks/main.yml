@@ -1,0 +1,3 @@
+# zsh with the user's setup, command line tools, and herdr always running.
+- name: Set up
+  ansible.builtin.include_tasks: "{{ 'on' if modules.shell else 'off' }}.yml"

@@ -1,8 +1,8 @@
 export ZDOTDIR="${HOME}/.config/zsh"
 
-. "$HOME/.cargo/env"
+[ -r "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
-. "$HOME/.local/bin/env"
+[ -r "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
 
 # fzf lives in a git-install directory that ONLY the interactive .zshrc adds
 # ($ZDOTDIR/.zshrc — "FZF path (must be set before plugins that depend on fzf)").

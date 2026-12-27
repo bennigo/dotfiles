@@ -1,0 +1,11 @@
+# Only what could get in the way. Programs, links and history stay.
+- name: Bash as login shell again
+  ansible.builtin.user:
+    name: "{{ main_user }}"
+    shell: /bin/bash
+  become: true
+
+- name: Do not start herdr with the machine
+  ansible.builtin.file:
+    path: "{{ shell_units }}/default.target.wants/herdr.service"
+    state: absent

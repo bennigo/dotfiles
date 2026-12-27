@@ -1,5 +1,8 @@
 # Same on every machine.
 main_user: bgo
+git_identity:
+  user.name: Benedikt Gunnar Ófeigsson
+  user.email: bgovedur@gmail.com
 
 # Which machine runs each job. Everywhere else the job's timer is turned off. "none" = off everywhere.
 job_owner:

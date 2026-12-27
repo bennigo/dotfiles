@@ -1,0 +1,24 @@
+shell_packages: [bat, btop, eza, fd-find, foot-terminfo, fzf, gh, git-lfs, kitty-terminfo, lazygit, ripgrep, socat, tree, unzip, zoxide, zsh]
+shell_stow: [zsh, herdr]
+
+# The new version comes in when both lines change. "herdr update" would be undone by the next run.
+shell_herdr_version: 0.9.5
+shell_herdr_sha256: 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+
+# Fixed versions, the same as on eldey. zap must be first, the others go inside it.
+shell_zap:
+  - {repo: zap-zsh/zap, version: d8e74d3d97ded884d14079f98f0a328580e4f8dc, dest: .}
+  - {repo: urbainvaes/fzf-marks, version: 1adfd272aaae76850789b6106354492c1f05d3cb}
+  - {repo: zap-zsh/supercharge, version: e76f4e82d443706c2d9c8ab8e9633facbcdec768}
+  - {repo: zap-zsh/vim, version: 46284178bcad362db40509e1db058fe78844d113}
+  - {repo: zap-zsh/zap-prompt, version: 7cf4762cc23761493f0b4f86270b780b55254c20}
+  - {repo: zap-zsh/fzf, version: a226ca1e46a9e85174583293545f5ebf4a97d612}
+  - {repo: zap-zsh/exa, version: 27645ce14bd20f5db006df0fbaecf9022deec9fc}
+  - {repo: esc/conda-zsh-completion, version: 5b233f57b0405e8e1dc34837896a7649fd416342}
+  - {repo: hlissner/zsh-autopair, version: 449a7c3d095bc8f3d78cf37b9549f8bb4c383f3d}
+  - {repo: zsh-users/zsh-autosuggestions, version: 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5}
+  - {repo: zsh-users/zsh-syntax-highlighting, version: 5eb677bb0fa9a3e60f0eff031dc13926e093df92}
+
+shell_home: "{{ ansible_facts.user_dir }}"
+shell_repo: "{{ (playbook_dir + '/../..') | realpath }}"
+shell_units: "{{ shell_home }}/.config/systemd/user"

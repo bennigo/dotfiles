@@ -7,6 +7,7 @@ modules:
   notify: true
   access: true
   homenet: true
+  shell: true
   jobs: true
 
 hardware_tpm_unlock: true

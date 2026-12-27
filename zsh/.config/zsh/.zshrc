@@ -89,6 +89,7 @@ alias conda="mamba"
 [ -f "$HOME/.config/zsh/aliases-pi.zsh" ] && source "$HOME/.config/zsh/aliases-pi.zsh"
 # >>> mamba initialize >>>
 # !! Contents within this block are managed by 'mamba shell init' !!
+if [ -x /home/bgo/.miniforge/bin/mamba ]; then
 export MAMBA_EXE='/home/bgo/.miniforge/bin/mamba';
 export MAMBA_ROOT_PREFIX='/home/bgo/.miniforge';
 __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --root-prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
@@ -98,6 +99,7 @@ else
     alias mamba="$MAMBA_EXE"  # Fallback on help from mamba activate
 fi
 unset __mamba_setup
+fi
 # <<< mamba initialize <<<
 
 # herdr per-pane resume hint — tells a restored pane which conversation it held.

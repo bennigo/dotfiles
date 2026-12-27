@@ -22,6 +22,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `notify` | alerts to the phone with `ntfy`, through Tailscale only. Any job can send: `curl -d "text" localhost:2586/$(hostname)` |
 | `access` | SSH with keys only, firewall, cable address, Tailscale. See below |
 | `homenet` | `wake-eldey` |
+| `shell` | zsh with the user's setup as login shell, command line tools, `herdr` always running. Links single files, never folders, so programs do not write into this repository |
 | `backup` | **parked, used by no machine yet.** `backup-home`: encrypted backups with `restic`, alerts, and a restore test. `backup-home` without arguments explains it. Tests: `tests/test_backup_home.py`. Still to write: its timers |
 | `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else |
 

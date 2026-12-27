@@ -1,0 +1,13 @@
+#!/bin/bash
+# Starts zsh in three ways, as after a login, and fails if it stops or complains. Run before zsh becomes the login shell.
+err=$(mktemp); trap 'rm -f "$err"' EXIT
+clean=(env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" LANG=C.UTF-8 TERM=xterm-256color PATH=/usr/local/bin:/usr/bin:/bin)
+check() {
+    if ! "$@" >/dev/null 2>>"$err" </dev/null || [ -s "$err" ]; then
+        echo "FAILED: ${*: -2}"; cat "$err"; exit 1
+    fi
+}
+check "${clean[@]}" zsh -c true
+check "${clean[@]}" zsh -lc true
+check timeout 30 script -qec "${clean[*]} zsh -lic 'command -v fzf eza zoxide bat fd >/dev/null && alias v >/dev/null && exit 0; exit 1' 2>>$err" /dev/null
+echo "zsh starts without complaints"
