@@ -28,7 +28,7 @@ for PROFILE in "${NEW_PROFILES[@]}"; do
         echo "Profile '${PROFILE}' already exists"
     else
         echo "Creating profile '${PROFILE}'..."
-        firefox --no-remote -CreateProfile "${PROFILE}" 2>/dev/null
+        firefox --headless --no-remote -CreateProfile "${PROFILE}" 2>/dev/null
     fi
 done
 

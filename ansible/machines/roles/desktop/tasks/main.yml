@@ -107,6 +107,26 @@
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
       when: not ansible_check_mode and (desktop_unit_links is changed or desktop_dropins is changed)
 
+    # The setup starts its own two bars.
+    - name: Turn off the extra bar that Ubuntu starts
+      ansible.builtin.file:
+        src: /dev/null
+        dest: "{{ desktop_user_units }}/waybar.service"
+        state: link
+        force: "{{ ansible_check_mode }}"
+
+    - name: Look for the Firefox profiles
+      ansible.builtin.command: grep -cE '^Name=(work|personal)$' {{ desktop_home }}/snap/firefox/common/.mozilla/firefox/profiles.ini
+      register: desktop_firefox
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Make the Firefox profiles (empty; sign in to sync them)
+      ansible.builtin.command: "{{ desktop_repo }}/firefox/deploy-firefox-profiles.sh"
+      when: desktop_firefox.stdout != '2'
+      changed_when: true
+
     - name: Test the Sway settings
       ansible.builtin.command: sway --validate
       environment:
