@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Erase a USB stick, write an Ubuntu image to it and add an empty RECOVERY partition,
+# ready for recovery-stick. The image's folder must also hold SHA256SUMS and SHA256SUMS.gpg
+# from https://releases.ubuntu.com/<version>/
+#   sudo bash ~/.local/bin/refill-stick IMAGE.iso /dev/disk/by-id/usb-...   asks before erasing
+#   --resume as first argument: do not write again, only read back, compare, add the partition
+#   --no-header: go on without the LUKS header in /dev/shm
+#   --test IMAGE.iso FILE: same steps on an ordinary file, no root
+set -euo pipefail
+die() { echo "STOPPED: $*" >&2; exit 1; }
+header=/dev/shm/holuhraun-luks-header.img
+label=RECOVERY
+dd=$(command -v gnudd || command -v dd) # Ubuntu's default dd is a newer rewrite
+
+resume=0 test=0 need_header=1
+while [ $# -gt 0 ]; do
+    case $1 in
+    --resume) resume=1 ;;
+    --test) test=1 ;;
+    --no-header) need_header=0 ;;
+    *) break ;;
+    esac
+    shift
+done
+[ $# = 2 ] || die "give the image and exactly one stick"
+iso=$(readlink -f "$1") name=$(basename "$1") here=$(dirname "$(readlink -f "$1")")
+[ -f "$iso" ] || die "no image $1"
+shift
+
+if [ $test = 1 ]; then
+    [ -f "$1" ] || die "--test needs an ordinary file"
+    dev=$1 owner=$(id -u):$(id -g)
+else
+    [ "$(id -u)" = 0 ] || die "run with sudo"
+    case $1 in /dev/disk/by-id/usb-*) ;; *) die "use the /dev/disk/by-id/usb-... name, not /dev/sdX" ;; esac
+    [ -b "$1" ] || die "$1 is not plugged in"
+    dev=$(readlink -f "$1") owner=${SUDO_UID:?}:${SUDO_GID:?}
+    [ "$(lsblk -dno TYPE,TRAN "$dev" | xargs)" = "disk usb" ] || die "$dev is not a whole USB disk"
+    [ "$(blockdev --getsize64 "$dev")" -lt 70000000000 ] || die "$dev is larger than 70 GB, so probably not the stick"
+    [ $need_header = 0 ] || [ -s "$header" ] || die "$header is missing. Fetch it first, or the new recovery copy will lack it"
+fi
+
+echo "Checking the image"
+(cd "$here" && gpgv --quiet --keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg SHA256SUMS.gpg SHA256SUMS 2>/dev/null) || die "bad signature on SHA256SUMS"
+sum=$(awk -v n="*$name" '$2 == n { print $1 }' "$here/SHA256SUMS")
+[ -n "$sum" ] || die "$name is not listed in SHA256SUMS"
+[ "$(sha256sum <"$iso" | cut -d' ' -f1)" = "$sum" ] || die "the image is damaged"
+
+release() { # unmount whatever the desktop has mounted from the stick
+    [ $test = 0 ] || return 0
+    udevadm settle
+    local p
+    for p in $(lsblk -nro PATH "$dev"); do
+        while findmnt -rno SOURCE "$p" >/dev/null; do umount "$p" || die "$p is in use. Close windows that show the stick"; done
+    done
+}
+
+if [ $test = 0 ]; then
+    lsblk -o NAME,SIZE,LABEL,MODEL,MOUNTPOINT "$dev"
+    read -rp "EVERYTHING on this stick will be erased. Type ERASE to go on: " a
+    [ "$a" = ERASE ] || die "nothing was changed"
+fi
+
+release
+size=$(stat -c %s "$iso")
+if [ $resume = 1 ]; then echo "Not writing the image again"
+elif echo "Writing the image (several minutes)"; [ $test = 1 ]; then "$dd" if="$iso" of="$dev" bs=4M conv=notrunc,fsync status=none
+else "$dd" if="$iso" of="$dev" bs=4M oflag=direct conv=fsync status=progress; fi
+
+echo "Reading it back and comparing"
+direct=(iflag=direct); [ $test = 0 ] || direct=()
+"$dd" if="$dev" of=/dev/null bs=4M count=1 "${direct[@]}" status=none || die "cannot read the stick"
+cmp -n "$size" "$iso" <("$dd" if="$dev" bs=4M count="$size" iflag=count_bytes "${direct[@]}" status=none) || die "the stick does not hold what was written. Do not use it"
+
+echo "Adding the $label partition"
+release
+sgdisk -e "$dev" >/dev/null                                  # table's spare copy goes to the real end
+echo "type=L, name=$label" | sfdisk --quiet --append --no-reread --force --wipe-partitions always "$dev"
+n=$(sfdisk --json "$dev" | python3 -c 'import json,sys; t=json.load(sys.stdin)["partitiontable"]; p=[x for x in t["partitions"] if x.get("name")=="'$label'"]; assert len(p)==1; print(p[0]["node"], p[0]["start"], p[0]["size"])')
+read -r node start sectors <<<"$n"
+[ $((start * 512)) -ge "$size" ] || die "the new partition overlaps the image"
+
+opts=(-q -F -L "$label")
+if [ $test = 1 ]; then
+    mkfs.ext4 "${opts[@]}" -E "root_owner=$owner,offset=$((start * 512))" "$dev" "$((sectors / 2))k"
+else
+    ok=0
+    for _ in 1 2 3 4 5; do # the desktop may mount something in between
+        release
+        if blockdev --rereadpt "$dev"; then ok=1; break; fi
+        sleep 1
+    done
+    [ $ok = 1 ] || die "Linux could not load the new partition table. Unplug the stick and ask for help"
+    udevadm settle; release
+    [ "$(cat "/sys/class/block/${node##*/}/start")" = "$start" ] || die "$node is not where it should be"
+    [ -b "$node" ] || die "$node did not appear. Unplug the stick, plug it in and ask for help"
+    mkfs.ext4 "${opts[@]}" -E "root_owner=$owner" "$node"
+    sync; udevadm settle
+fi
+sfdisk -l "$dev"
+echo "DONE. Unplug the stick and plug it in again."
