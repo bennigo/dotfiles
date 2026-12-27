@@ -11,6 +11,7 @@ modules:
   toolchains: true
   editor: true
   desktop: true
+  postgres: true
   jobs: true
 
 hardware_tpm_unlock: true

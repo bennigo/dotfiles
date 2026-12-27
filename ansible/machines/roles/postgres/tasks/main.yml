@@ -1,0 +1,47 @@
+# PostgreSQL 18 from Ubuntu, reachable only from this machine. Login by user name, no password.
+# postgresql-18 and not "postgresql": that one moves to the next major version by itself.
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name: [postgresql-18, postgresql-client-18]
+    install_recommends: false
+  become: true
+  when: modules.postgres
+
+- name: Turn it on, or off (the data stays)
+  ansible.builtin.systemd_service:
+    name: postgresql@18-main.service
+    enabled: "{{ modules.postgres }}"
+    state: "{{ 'started' if modules.postgres else 'stopped' }}"
+  become: true
+  when: not ansible_check_mode
+
+- name: Look for the user and the user's database
+  ansible.builtin.command: >-
+    runuser -u postgres -- psql -Atc
+    "select 'role' from pg_roles where rolname = '{{ main_user }}' union all select 'db' from pg_database where datname = '{{ main_user }}'"
+  args:
+    chdir: /
+  register: postgres_has
+  changed_when: false
+  become: true
+  when: modules.postgres and not ansible_check_mode
+
+- name: Make them
+  ansible.builtin.command: "runuser -u postgres -- {{ item.make }}"
+  args:
+    chdir: /
+  loop:
+    - {what: role, make: "createuser --createdb {{ main_user }}"}
+    - {what: db, make: "createdb --owner={{ main_user }} {{ main_user }}"}
+  loop_control:
+    label: "{{ item.what }}"
+  become: true
+  changed_when: true
+  when: modules.postgres and not ansible_check_mode and item.what not in postgres_has.stdout_lines
+
+- name: Test that the user gets in, and that only this machine can
+  ansible.builtin.command: psql -Atc "select current_setting('listen_addresses')" {{ main_user }}
+  register: postgres_test
+  changed_when: false
+  failed_when: postgres_test.rc != 0 or postgres_test.stdout != 'localhost'
+  when: modules.postgres and not ansible_check_mode

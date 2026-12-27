@@ -26,6 +26,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `toolchains` | Python (uv), Node, Go, Rust, R, C compiler. From Ubuntu where possible |
 | `editor` | Neovim, with plugins in the versions from `lazy-lock.json`, language servers and parsers. Needs `shell` and `toolchains` |
 | `desktop` | Sway, Waybar, kitty and the rest, chosen at the login screen. Screens: `roles/desktop/files/kanshi-<machine>` |
+| `postgres` | PostgreSQL 18, only from the machine itself |
 | `backup` | **parked, used by no machine yet.** `backup-home`: encrypted backups with `restic`, alerts, and a restore test. `backup-home` without arguments explains it. Tests: `tests/test_backup_home.py`. Still to write: its timers |
 | `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else |
 
