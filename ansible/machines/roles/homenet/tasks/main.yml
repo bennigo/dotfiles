@@ -1,0 +1,3 @@
+# What this machine does for the home network. So far: wake eldey from sleep.
+- name: Set up or turn off
+  ansible.builtin.include_tasks: "{{ 'on' if modules.homenet else 'off' }}.yml"

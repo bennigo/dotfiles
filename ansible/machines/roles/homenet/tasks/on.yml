@@ -1,0 +1,50 @@
+- name: Program that sends the wake signal
+  ansible.builtin.apt:
+    name: etherwake
+    install_recommends: false
+  become: true
+
+# A copy that only the user's group may run, allowed to send the signal without root.
+- name: Copy of it for the user
+  ansible.builtin.copy:
+    remote_src: true
+    src: /usr/sbin/etherwake
+    dest: /usr/local/libexec/etherwake-net-raw
+    owner: root
+    group: "{{ main_user }}"
+    mode: "0750"
+  become: true
+
+- name: What the copy may do
+  ansible.builtin.command: getcap /usr/local/libexec/etherwake-net-raw
+  register: homenet_cap
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Let the copy send network signals
+  ansible.builtin.command: setcap cap_net_raw+ep /usr/local/libexec/etherwake-net-raw
+  when: "'cap_net_raw=ep' not in homenet_cap.stdout"
+  changed_when: true
+  become: true
+
+- name: Command wake-eldey
+  ansible.builtin.copy:
+    src: wake-eldey
+    dest: /usr/local/bin/wake-eldey
+    mode: "0755"
+  become: true
+
+- name: Read whether the addresses are there
+  ansible.builtin.command: grep -cE '^(MAC|LAN|TS)=.+' /etc/wake-eldey.conf
+  register: homenet_conf
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Check: eldey's addresses are set (not in this public repository)"
+  ansible.builtin.assert:
+    that: homenet_conf.stdout | default('0') | int == 3
+    fail_msg: "Put MAC=, LAN= and TS= for eldey in /etc/wake-eldey.conf. They are in the vault"
+    quiet: true
+  when: not ansible_check_mode

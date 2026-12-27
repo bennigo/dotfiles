@@ -2,9 +2,17 @@
 # true = set up, false = turn off and remove its settings, not listed = leave alone.
 modules:
   core: true
+  hardware: true
   power: true
   notify: true
+  access: true
+  homenet: true
   jobs: true
+
+hardware_tpm_unlock: true
+hardware_services_off: [bluetooth.service, ModemManager.service, openvpn.service, cups.service, cups.socket, cups.path, cups-browsed.service]
+
+access_wired: enp0s31f6
 
 power_stay_awake: true
 power_battery_start: 75

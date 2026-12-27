@@ -1,0 +1,29 @@
+# SSH, firewall, cable network and Tailscale: everything that can lock you out.
+# A normal run only compares. Changes need "-e only=access", and undo themselves unless confirmed.
+- name: Stop if someone tries to turn access off
+  ansible.builtin.assert:
+    that: modules.access
+    fail_msg: access cannot be turned off
+    quiet: true
+
+- name: Tailscale
+  ansible.builtin.include_tasks: tailscale.yml
+
+- name: Compare
+  ansible.builtin.include_tasks: compare.yml
+
+- name: Dry run, what differs
+  ansible.builtin.debug:
+    msg: "Different: {{ access_differences }}"
+  when: ansible_check_mode and access_differences | length > 0
+
+- name: "Check: SSH, firewall and network are as described"
+  ansible.builtin.assert:
+    that: access_differences | length == 0
+    fail_msg: "Different: {{ access_differences }}. Nothing was changed. To apply: -e only=access"
+    quiet: true
+  when: not access_chosen and not ansible_check_mode
+
+- name: Apply with an undo timer
+  ansible.builtin.include_tasks: apply.yml
+  when: access_chosen and access_differences | length > 0 and not ansible_check_mode

@@ -1,0 +1,61 @@
+- name: Is there a key to log in with
+  ansible.builtin.stat:
+    path: "{{ ansible_facts.user_dir }}/.ssh/authorized_keys"
+  register: access_keys
+
+- name: Stop if turning off passwords would lock you out
+  ansible.builtin.assert:
+    that: access_keys.stat.exists and access_keys.stat.size > 0
+    fail_msg: "No SSH key in ~/.ssh/authorized_keys"
+    quiet: true
+
+- name: Undo program
+  ansible.builtin.copy:
+    src: access-undo
+    dest: /usr/local/sbin/access-undo
+    mode: "0755"
+  become: true
+
+- name: Save the settings and start the undo timer
+  ansible.builtin.command: /usr/local/sbin/access-undo arm {{ access_undo_minutes }}
+  changed_when: true
+  become: true
+
+- name: SSH with keys only
+  ansible.builtin.copy:
+    src: 10-keys-only.conf
+    dest: /etc/ssh/sshd_config.d/10-keys-only.conf
+    mode: "0644"
+  become: true
+
+- name: Address by cable
+  ansible.builtin.template:
+    src: 60-wired.yaml
+    dest: /etc/netplan/60-wired.yaml
+    mode: "0600"
+  become: true
+  register: access_net
+  when: access_wired != ''
+
+- name: Firewall
+  ansible.builtin.command: "{{ item }}"
+  loop: "{{ ['ufw default deny incoming', 'ufw default allow outgoing'] + access_rules + access_rules_of_modules + remove + ['ufw --force enable'] }}"
+  vars:
+    remove: "{{ access_extra | map('regex_replace', \"^ufw (.*?)( comment '.*')?$\", 'ufw --force delete \\\\1') | list }}"
+  changed_when: true
+  become: true
+
+- name: Test the SSH settings, then use them
+  ansible.builtin.shell: sshd -t && systemctl reload ssh
+  changed_when: true
+  become: true
+
+- name: Use the network settings, two seconds from now
+  ansible.builtin.shell: netplan generate && systemd-run --quiet --collect --on-active=2s netplan apply
+  changed_when: true
+  become: true
+  when: access_net is changed
+
+- name: Confirm, or it is undone
+  ansible.builtin.debug:
+    msg: "Log in from ANOTHER terminal within {{ access_undo_minutes }} minutes and run: sudo access-undo keep"

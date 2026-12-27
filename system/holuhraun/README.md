@@ -1,30 +1,16 @@
-# holuhraun: home server setup
+# holuhraun: setting it up from nothing
 
-Files and scripts for the always-on machine at home (Ubuntu 26.04 on a laptop, encrypted disk). Copies of what is
-installed there. Machine name, staying awake and the battery limit have moved to Ansible: `ansible/machines/`. The rest is
-**not stowed and not run by Ansible yet.** This repository is public: keep MAC and Tailscale
-addresses, the WiFi password and the state of the machine out of this folder. Those are in the vault.
+The always-on machine at home (Ubuntu 26.04 on a laptop, encrypted disk). Its settings are in `ansible/machines/`; here is
+only what a person has to do. This repository is public: keep MAC and Tailscale addresses, the WiFi password and the state of
+the machine out of it. Those are in the vault.
 
-| File | What it does |
-|---|---|
-| `setup-sudo.sh` | temporary sudo without a password; a timer removes it at `END`. `off` ends it early |
-| `setup-net.sh` | cable address, SSH keys only, firewall. `apply` undoes itself after 20 minutes unless confirmed with `keep` |
-| `setup-tpm.sh` | the TPM chip unlocks the disk at startup, the disk password still works. `on`, `off`, `check` |
-| `files/` | the installed settings, same paths as on the machine |
-
-## Set up again
-
-1. Install Ubuntu with disk encryption, turn on Secure Boot, install `openssh-server`, add your SSH key.
-2. Set a new `END` in `setup-sudo.sh` and run it. Install all updates and restart.
-3. Name: `hostnamectl set-hostname holuhraun`, then run `ansible/machines` (see its README). It does the rest of the name,
-   no sleep, and the battery limit.
-4. `setup-net.sh apply`, log in again from another terminal, then `setup-net.sh keep`.
-5. Install `tpm2-tools`, run `setup-tpm.sh on`, restart while sitting next to it.
-6. Install Tailscale, then `ufw allow in on tailscale0 to any port 22 proto tcp`. Log in with `tailscale up` and
-   turn off key expiry on the admin page.
-7. `wake-eldey`: install `etherwake`, copy it to `/usr/local/libexec/etherwake-net-raw` (root:bgo, mode 0750) and run
-   `setcap cap_net_raw+ep` on the copy. Put `MAC=`, `LAN=` and `TS=` for eldey in `/etc/wake-eldey.conf`.
-8. Turn off `bluetooth`, `ModemManager`, `openvpn`, `cups`, `cups.socket`, `cups.path` and `cups-browsed`.
-
-An undo timer must use a fixed clock time (`--on-calendar`). `--on-active` timers start again when systemd reloads,
-and `netplan apply` reloads it.
+1. BIOS: Secure Boot on, start by itself when power returns (`OnByAcAttach`). Charger straight into the laptop, not a dock.
+2. Install Ubuntu with disk encryption, install `openssh-server`, add your SSH key. `hostnamectl set-hostname holuhraun`.
+3. Optional: `setup-sudo.sh` with a new `END`, temporary sudo without a password; a timer removes it. `off` ends it early.
+   Install all updates and restart.
+4. Put `MAC=`, `LAN=` and `TS=` for eldey in `/etc/wake-eldey.conf`.
+5. Get the dotfiles and run `ansible/machines` (see its README). It stops and says what to do for:
+   - the disk: `sudo bash setup-tpm.sh on`, with the disk password, then restart while sitting next to it
+   - Tailscale: `sudo tailscale up`, and turn off key expiry on the admin page
+   - SSH and firewall: `-e only=access`, then `sudo access-undo keep` from another terminal
+6. WiFi is set up by hand: its settings contain the password.

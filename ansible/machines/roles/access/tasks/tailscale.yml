@@ -1,0 +1,40 @@
+- name: Tailscale's signing key
+  ansible.builtin.copy:
+    src: tailscale-archive-keyring.gpg
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: "0644"
+  become: true
+
+- name: Tailscale's package source
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tailscale.list
+    content: |
+      # Tailscale packages for ubuntu {{ ansible_facts.distribution_release }}
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu {{ ansible_facts.distribution_release }} main
+    mode: "0644"
+  become: true
+  register: access_source
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    update_cache: "{{ access_source is changed }}"
+  become: true
+
+- name: Read Tailscale's state
+  ansible.builtin.command: tailscale status --json
+  register: access_tailscale
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Check: logged in to Tailscale, and the login never expires"
+  ansible.builtin.assert:
+    that:
+      - state.BackendState | default('') == 'Running'
+      - state.Self.KeyExpiry is not defined
+    fail_msg: "Run: sudo tailscale up. Then turn off key expiry for this machine on the admin page"
+    quiet: true
+  vars:
+    state: "{{ access_tailscale.stdout | default('{}', true) | from_json }}"
+  when: not ansible_check_mode

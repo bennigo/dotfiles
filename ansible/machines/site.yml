@@ -43,4 +43,4 @@
         loop_var: module
 
   vars:
-    module_order: [core, power, notify, jobs]
+    module_order: [core, hardware, power, notify, access, homenet, jobs]

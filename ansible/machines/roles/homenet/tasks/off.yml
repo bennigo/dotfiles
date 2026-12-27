@@ -1,0 +1,6 @@
+- name: Remove wake-eldey
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: [/usr/local/bin/wake-eldey, /usr/local/libexec/etherwake-net-raw]
+  become: true

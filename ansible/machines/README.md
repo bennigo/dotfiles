@@ -17,9 +17,16 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | Module | What it does |
 |---|---|
 | `core` | basic programs, machine name, jobs run without anyone logged in. Cannot be turned off |
+| `hardware` | checks that the TPM chip opens the disk (`roles/hardware/files/setup-tpm.sh` turns it on), turns off services not needed |
 | `power` | stay awake with the lid closed, limit the battery charge |
 | `notify` | alerts to the phone with `ntfy`, through Tailscale only. Any job can send: `curl -d "text" localhost:2586/$(hostname)` |
+| `access` | SSH with keys only, firewall, cable address, Tailscale. See below |
+| `homenet` | `wake-eldey` |
 | `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else |
+
+**`access` can lock you out**, so a normal run only compares and stops if something differs, also if a firewall rule is there
+that is not described. To change it: `-e only=access`, then log in from another terminal and run `sudo access-undo keep`
+within 15 minutes. Otherwise the earlier settings come back by themselves, also after a restart.
 
 - A module is `true` (set up), `false` (turn off and remove its settings) or not listed (leave alone).
 - **A second run must report `changed=0`.**

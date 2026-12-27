@@ -1,0 +1,10 @@
+access_undo_minutes: 15
+access_chosen: "{{ 'access' in (only | default('')).split(',') }}"
+access_lan: 192.168.50.0/24
+access_wired: "" # network card that gets its address by cable; empty = leave alone
+# Written exactly as "ufw show added" shows them. Any other rule on the machine is reported, and removed by -e only=access.
+access_rules:
+  - ufw allow from {{ access_lan }} to any port 22 proto tcp comment 'SSH from home'
+  - ufw allow from fe80::/10 to any port 22 proto tcp comment 'SSH from home (IPv6 link)'
+  - ufw allow in on tailscale0 to any port 22 proto tcp comment 'SSH over Tailscale'
+access_rules_of_modules: "{{ ['ufw allow in on tailscale0 to any port 2586 proto tcp comment ' ~ \"'ntfy alerts'\"] if modules.notify | default(false) else [] }}"

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Put SSH, firewall and network settings back unless a person confirms the new ones.
+#   access-undo arm MINUTES   save the settings now, undo at a fixed time (also after a restart)
+#   access-undo keep          the new settings work, forget the saved ones
+#   access-undo undo          put the saved settings back now
+set -euo pipefail
+R=${ACCESS_UNDO_ROOT:-} # only for tests
+S=$R/var/lib/access-undo
+U=$R/etc/systemd/system/access-undo
+PATHS=(etc/ssh/sshd_config.d etc/ufw etc/default/ufw etc/netplan)
+[ -n "$R" ] || [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
+
+disarm() {
+    systemctl disable --quiet --now access-undo.timer 2>/dev/null || true
+    rm -f "$U.timer" "$U.service"
+    systemctl daemon-reload
+    rm -rf "$S"
+}
+
+case "${1:-}" in
+arm)
+    # A second change before "keep" must go back to the last confirmed settings, not to the unconfirmed ones.
+    if [ ! -e "$S/complete" ]; then
+        rm -rf "$S"
+        mkdir -p -m 700 "$S"
+        for p in "${PATHS[@]}"; do
+            [ ! -e "$R/$p" ] || { mkdir -p "$S/$(dirname "$p")" && cp -a "$R/$p" "$S/$p"; }
+        done
+        touch "$S/complete"
+    fi
+    printf '[Unit]\nDescription=Undo unconfirmed SSH, firewall and network settings\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/access-undo undo\n' >"$U.service"
+    # A fixed clock time: timers that count minutes start again when systemd reloads.
+    printf '[Unit]\nDescription=Undo unconfirmed settings\n[Timer]\nOnCalendar=%s\nAccuracySec=1s\nPersistent=true\n[Install]\nWantedBy=timers.target\n' \
+        "$(date -d "+${2:?minutes} min" '+%F %T')" >"$U.timer"
+    systemctl daemon-reload
+    systemctl enable --quiet access-undo.timer
+    systemctl restart access-undo.timer
+    systemctl is-active --quiet access-undo.timer || { echo "the undo timer did not start"; exit 1; }
+    ;;
+keep)
+    [ -e "$S/complete" ] || { echo "Nothing to confirm."; exit 1; }
+    disarm
+    echo "KEPT: the new settings stay."
+    ;;
+undo)
+    [ -e "$S/complete" ] || { echo "Nothing to undo."; exit 1; }
+    for p in "${PATHS[@]}"; do
+        rm -rf "${R:?}/$p.undo-new"
+        [ ! -e "$S/$p" ] || cp -a "$S/$p" "$R/$p.undo-new"
+        rm -rf "${R:?}/$p"
+        [ ! -e "$R/$p.undo-new" ] || mv "$R/$p.undo-new" "$R/$p"
+    done
+    if grep -q '^ENABLED=yes' "$R/etc/ufw/ufw.conf"; then ufw --force enable; else ufw --force disable; fi || true
+    systemctl reload ssh || true
+    netplan apply || true
+    disarm
+    echo "UNDONE: the earlier settings are back."
+    ;;
+*)
+    echo "use: arm MINUTES | keep | undo"
+    exit 1
+    ;;
+esac

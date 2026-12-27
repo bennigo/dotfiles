@@ -1,0 +1,3 @@
+hardware_tpm_unlock: false
+hardware_disk: /dev/nvme0n1p3
+hardware_services_off: []
