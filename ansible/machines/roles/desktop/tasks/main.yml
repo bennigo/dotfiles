@@ -112,5 +112,6 @@
       environment:
         XDG_CONFIG_HOME: "{{ desktop_home }}/.config"
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+        WLR_BACKENDS: headless  # works over SSH too
       changed_when: false
       when: not ansible_check_mode
