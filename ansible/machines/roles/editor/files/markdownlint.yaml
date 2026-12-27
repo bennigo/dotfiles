@@ -1,0 +1,4 @@
+# Global markdownlint configuration
+# markdownlint-cli2 walks up to find this file
+
+MD013: false  # Line length - disabled for prose-heavy markdown/notes

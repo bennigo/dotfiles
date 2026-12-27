@@ -1,0 +1,59 @@
+# Neovim with the user's setup. Needs shell (tools) and toolchains (node, compiler).
+- name: Set up
+  when: modules.editor
+  block:
+    - name: Install what the plugins call
+      ansible.builtin.apt:
+        name: "{{ editor_packages }}"
+        install_recommends: false
+      become: true
+
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ editor_home }}/.local/bin", "{{ editor_dir }}"]
+
+    - name: Download Neovim
+      ansible.builtin.get_url:
+        url: "https://github.com/neovim/neovim/releases/download/v{{ editor_nvim_version }}/nvim-linux-x86_64.tar.gz"
+        checksum: "sha256:{{ editor_nvim_sha256 }}"
+        dest: "{{ editor_dir }}/nvim.tar.gz"
+        mode: "0644"
+      when: not ansible_check_mode
+
+    - name: Unpack Neovim
+      ansible.builtin.unarchive:
+        src: "{{ editor_dir }}/nvim.tar.gz"
+        dest: "{{ editor_dir }}"
+        extra_opts: [--strip-components=1]
+        creates: "{{ editor_dir }}/bin/nvim"
+        remote_src: true
+      when: not ansible_check_mode
+
+    - name: Use this version of Neovim
+      ansible.builtin.file:
+        src: "{{ editor_dir }}/bin/nvim"
+        dest: "{{ editor_home }}/.local/bin/nvim"
+        state: link
+        force: "{{ ansible_check_mode }}"
+
+    - name: Link the settings
+      ansible.builtin.command: >-
+        stow --no-folding -v {{ '-n' if ansible_check_mode else '' }}
+        -d {{ editor_repo | quote }} -t {{ editor_home | quote }} neovim
+      register: editor_linked
+      changed_when: "'LINK' in editor_linked.stderr"
+      check_mode: false
+
+    - name: Rules for Markdown
+      ansible.builtin.copy:
+        src: markdownlint.yaml
+        dest: "{{ editor_home }}/.markdownlint.yaml"
+        mode: "0644"
+
+    - name: Plugins, language servers and parsers (minutes, the first time)
+      ansible.builtin.script: "setup-nvim {{ editor_repo | quote }} {{ editor_mason | join(' ') }}"
+      register: editor_plugins
+      changed_when: "'CHANGED' in editor_plugins.stdout"

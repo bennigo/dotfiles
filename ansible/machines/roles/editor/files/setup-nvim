@@ -1,0 +1,19 @@
+#!/bin/bash
+# setup-nvim REPO TOOL...   plugins in the versions from lazy-lock.json, language servers, and syntax parsers.
+# Does nothing if nothing changed since the last time. Prints CHANGED if it did something.
+set -euo pipefail
+lock=$1/neovim/.config/nvim/lazy-lock.json; shift
+nvim=$HOME/.local/bin/nvim data=$HOME/.local/share/nvim
+export PATH=$HOME/.local/bin:$data/mason/bin:$HOME/.local/share/npm-global/bin:$PATH
+mark=$HOME/.local/state/setup-nvim; mkdir -p "$(dirname "$mark")"
+now=$( { cat "$lock"; "$nvim" --version | head -1; echo "$@"; } | sha256sum)
+missing=(); for t in "$@"; do [ -d "$data/mason/packages/$t" ] || missing+=("$t"); done
+[ "$(cat "$mark" 2>/dev/null)" = "$now" ] && [ ${#missing[@]} = 0 ] && exit 0
+keep=$(mktemp); cp "$lock" "$keep"
+trap 'cat "$keep" > "$lock"; rm -f "$keep"' EXIT    # Lazy may rewrite the list; eldey's stays the right one
+"$nvim" --headless "+Lazy! restore" +qa
+cat "$keep" > "$lock"
+[ ${#missing[@]} = 0 ] || "$nvim" --headless "+Lazy! load mason.nvim" "+MasonInstall ${missing[*]}" +qa
+"$nvim" --headless "+Lazy! load nvim-treesitter" "+lua local o = LazyVim.opts('nvim-treesitter').ensure_installed or {}; require('nvim-treesitter').install(o):wait(600000)" +qa
+for t in "$@"; do [ -d "$data/mason/packages/$t" ] || { echo "not installed: $t"; exit 1; }; done
+echo "$now" > "$mark"; echo CHANGED

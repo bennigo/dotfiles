@@ -1,0 +1,9 @@
+editor_nvim_version: 0.13.0
+editor_nvim_sha256: c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
+# What plugins call. imagemagick and ghostscript: pictures and PDF in the terminal. The r-cran ones save compiling them for r-languageserver.
+editor_packages: [curl, ghostscript, git, imagemagick, libcurl4-openssl-dev, libxml2-dev, python3-pynvim, r-cran-lintr, r-cran-roxygen2, wl-clipboard]
+# The same as on eldey.
+editor_mason: [bash-language-server, clangd, cmakelang, cmakelint, json-lsp, lua-language-server, markdown-toc, markdownlint-cli2, marksman, neocmakelsp, pyright, r-languageserver, ruff, shellcheck, shfmt, sqlfluff, stylua, taplo, texlab, tree-sitter-cli, vtsls, yaml-language-server]
+editor_home: "{{ ansible_facts.user_dir }}"
+editor_repo: "{{ (playbook_dir + '/../..') | realpath }}"
+editor_dir: "{{ editor_home }}/.local/opt/nvim-{{ editor_nvim_version }}"

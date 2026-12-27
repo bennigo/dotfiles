@@ -1,0 +1,56 @@
+# Python (uv), Node, Go, Rust, R and a C compiler. "false" removes nothing: other programs may need them.
+- name: Set up
+  when: modules.toolchains
+  block:
+    - name: Install the languages
+      ansible.builtin.apt:
+        name: "{{ toolchains_packages }}"
+        install_recommends: false
+      become: true
+
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ toolchains_home }}/.local/bin", "{{ toolchains_home }}/.local/opt/uv-{{ toolchains_uv_version }}", "{{ toolchains_npm }}/bin"]
+
+    - name: Download uv
+      ansible.builtin.get_url:
+        url: "https://github.com/astral-sh/uv/releases/download/{{ toolchains_uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz"
+        checksum: "sha256:{{ toolchains_uv_sha256 }}"
+        dest: "{{ toolchains_home }}/.local/opt/uv-{{ toolchains_uv_version }}/uv.tar.gz"
+        mode: "0644"
+      when: not ansible_check_mode
+
+    - name: Unpack uv
+      ansible.builtin.unarchive:
+        src: "{{ toolchains_home }}/.local/opt/uv-{{ toolchains_uv_version }}/uv.tar.gz"
+        dest: "{{ toolchains_home }}/.local/opt/uv-{{ toolchains_uv_version }}"
+        extra_opts: [--strip-components=1]
+        creates: "{{ toolchains_home }}/.local/opt/uv-{{ toolchains_uv_version }}/uv"
+        remote_src: true
+      when: not ansible_check_mode
+
+    - name: Use this version of uv
+      ansible.builtin.file:
+        src: "{{ toolchains_home }}/.local/opt/uv-{{ toolchains_uv_version }}/{{ item }}"
+        dest: "{{ toolchains_home }}/.local/bin/{{ item }}"
+        state: link
+        force: "{{ ansible_check_mode }}"
+      loop: [uv, uvx]
+
+    - name: Rust compiler
+      ansible.builtin.command: rustup default stable
+      args:
+        creates: "{{ toolchains_home }}/.rustup/toolchains/stable-x86_64-unknown-linux-gnu"
+
+    # npm install -g without root.
+    - name: Folder for npm programs
+      ansible.builtin.lineinfile:
+        path: "{{ toolchains_home }}/.npmrc"
+        regexp: '^prefix\s*='
+        line: "prefix={{ toolchains_npm }}"
+        create: true
+        mode: "0600"
+      no_log: true

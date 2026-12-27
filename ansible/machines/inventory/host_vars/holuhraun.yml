@@ -8,6 +8,8 @@ modules:
   access: true
   homenet: true
   shell: true
+  toolchains: true
+  editor: true
   jobs: true
 
 hardware_tpm_unlock: true
