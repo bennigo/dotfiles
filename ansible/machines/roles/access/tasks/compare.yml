@@ -9,7 +9,7 @@
 
 - name: Read the firewall
   ansible.builtin.command: "{{ item }}"
-  loop: [ufw status, ufw show added]
+  loop: [ufw status, ufw show added, iptables -S ufw-user-input]
   register: access_ufw
   become: true
   changed_when: false
@@ -23,10 +23,12 @@
       + (['cable network'] if access_wired != '' and live[1] != lookup('ansible.builtin.template', '60-wired.yaml') else [])
       + (['firewall must block incoming by default'] if 'DEFAULT_INPUT_POLICY="DROP"' not in live[2] else [])
       + (['firewall is off'] if 'Status: active' not in access_ufw.results[0].stdout | default('') else [])
+      + (['firewall rules in use are not the saved ones'] if in_use | int != wanted | reject('search', 'fe80') | list | length else [])
       + (wanted | difference(rules) | map('regex_replace', '^', 'missing: ') | list)
       + (rules | difference(wanted) | map('regex_replace', '^', 'not described here: ') | list) }}
     access_extra: "{{ rules | difference(wanted) }}"
   vars:
     live: "{{ access_files.results | map(attribute='content', default='') | map('b64decode') | list }}"
     rules: "{{ access_ufw.results[1].stdout_lines | default([]) | select('match', 'ufw ') | list }}"
+    in_use: "{{ access_ufw.results[2].stdout_lines | default([]) | select('match', '-A ') | length }}"
     wanted: "{{ access_rules + access_rules_of_modules }}"

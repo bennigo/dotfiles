@@ -44,15 +44,22 @@ keep)
     ;;
 undo)
     [ -e "$S/complete" ] || { echo "Nothing to undo."; exit 1; }
+    net=same
+    diff -rq "$S/etc/netplan" "$R/etc/netplan" >/dev/null 2>&1 || net=changed
     for p in "${PATHS[@]}"; do
         rm -rf "$R/$p.undo-new"
         [ ! -e "$S/$p" ] || cp -a "$S/$p" "$R/$p.undo-new"
         rm -rf "$R/$p"
         [ ! -e "$R/$p.undo-new" ] || mv "$R/$p.undo-new" "$R/$p"
     done
-    if grep -q '^ENABLED=yes' "$R/etc/ufw/ufw.conf"; then ufw --force enable; else ufw --force disable; fi || true
+    if grep -q '^ENABLED=yes' "$R/etc/ufw/ufw.conf"; then
+        # "enable" alone keeps the rules in memory if the firewall is already on.
+        ufw --force enable && ufw reload || true
+    else
+        ufw --force disable || true
+    fi
     systemctl reload ssh || true
-    netplan apply || true
+    [ $net = same ] || netplan apply || true
     disarm
     echo "UNDONE: the earlier settings are back."
     ;;

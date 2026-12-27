@@ -66,7 +66,19 @@ def test_undo_puts_everything_back(machine: Machine) -> None:
     log = machine.log.read_text()
     assert "ufw --force disable" in log
     assert "netplan apply" in log
+    assert "ufw reload" not in log
     assert not (machine.root / "etc/systemd/system/access-undo.timer").exists()
+
+
+def test_undo_loads_the_old_rules_when_the_firewall_was_on(machine: Machine) -> None:
+    machine.write("etc/ufw/ufw.conf", "ENABLED=yes\n")
+    machine.run("arm", "15")
+    machine.write("etc/ufw/user.rules", "new rules")
+    assert machine.run("undo") == 0
+    assert (machine.root / "etc/ufw/user.rules").read_text() == "old rules"
+    log = machine.log.read_text()
+    assert "ufw --force enable\nufw reload" in log
+    assert "netplan apply" not in log
 
 
 def test_keep_leaves_the_new_settings(machine: Machine) -> None:
