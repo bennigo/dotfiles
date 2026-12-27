@@ -25,8 +25,11 @@ export PATH="/home/bgo/.PRIDE_PPPAR_BIN":$PATH
 # ansible `development` role, tag: gmt). GSHHG/DCW coastal data and the GIS libs
 # (GDAL/GEOS/PROJ/netCDF/FFTW) are installed under the prefix's share/ and lib/.
 # GMT_LIBRARY_PATH is how pygmt (editable in ~/git/pygmt) locates libgmt.so.
-export PATH="$HOME/git/gmt/install/bin:$PATH"
-export GMT_LIBRARY_PATH="$HOME/git/gmt/install/lib"
+# Other machines use Ubuntu's GMT.
+if [ -d "$HOME/git/gmt/install/bin" ]; then
+  export PATH="$HOME/git/gmt/install/bin:$PATH"
+  export GMT_LIBRARY_PATH="$HOME/git/gmt/install/lib"
+fi
 export XDG_CURRENT_DESKTOP="Wayland"
 export NVM_DIR="$HOME/.config//nvm"
 export ZDOTDIR="${HOME}/.config/zsh"

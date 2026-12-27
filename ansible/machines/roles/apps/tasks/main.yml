@@ -1,0 +1,98 @@
+# Programs with windows, maps, and LaTeX. "false" removes nothing. Needs desktop and toolchains.
+- name: Set up
+  when: modules.apps
+  block:
+    - name: Install from Ubuntu
+      ansible.builtin.apt:
+        name: "{{ apps_packages }}"
+        install_recommends: false
+      become: true
+
+    - name: Google's key
+      ansible.builtin.copy:
+        src: google-chrome.asc
+        dest: /usr/share/keyrings/google-chrome-setup.asc
+        mode: "0644"
+      become: true
+
+    # Chrome takes this file over when it is installed, and keeps the key fresh by itself.
+    - name: Where Chrome comes from
+      ansible.builtin.copy:
+        content: |
+          X-Repolib-Name: Google Chrome
+          Types: deb
+          URIs: https://dl.google.com/linux/chrome-stable/deb/
+          Suites: stable
+          Components: main
+          Architectures: amd64
+          Signed-By: /usr/share/keyrings/google-chrome-setup.asc
+        dest: /etc/apt/sources.list.d/google-chrome.sources
+        mode: "0644"
+        force: false
+      register: apps_chrome
+      become: true
+
+    - name: Install Chrome
+      ansible.builtin.apt:
+        name: google-chrome-stable
+        install_recommends: false
+        update_cache: "{{ apps_chrome is changed }}"
+      become: true
+      when: not (ansible_check_mode and apps_chrome is changed)
+
+    - name: Install Obsidian
+      ansible.builtin.command: snap install obsidian --classic
+      args:
+        creates: /snap/bin/obsidian
+      become: true
+
+    - name: Where Flatpaks come from
+      ansible.builtin.command: flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      args:
+        creates: /var/lib/flatpak/repo/flathub.trustedkeys.gpg
+      become: true
+
+    - name: Install LibreOffice and Zotero
+      ansible.builtin.command: "flatpak install --system --noninteractive flathub {{ item }}"
+      args:
+        creates: "/var/lib/flatpak/app/{{ item }}/current"
+      loop: "{{ apps_flatpaks }}"
+      become: true
+
+    - name: Folder for Typst
+      ansible.builtin.file:
+        path: "{{ apps_home }}/.local/opt/typst-{{ apps_typst_version }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download Typst
+      ansible.builtin.get_url:
+        url: "https://github.com/typst/typst/releases/download/v{{ apps_typst_version }}/typst-x86_64-unknown-linux-musl.tar.xz"
+        checksum: "sha256:{{ apps_typst_sha256 }}"
+        dest: "{{ apps_home }}/.local/opt/typst-{{ apps_typst_version }}/typst.tar.xz"
+        mode: "0644"
+      when: not ansible_check_mode
+
+    - name: Unpack Typst
+      ansible.builtin.unarchive:
+        src: "{{ apps_home }}/.local/opt/typst-{{ apps_typst_version }}/typst.tar.xz"
+        dest: "{{ apps_home }}/.local/opt/typst-{{ apps_typst_version }}"
+        extra_opts: [--strip-components=1]
+        creates: "{{ apps_home }}/.local/opt/typst-{{ apps_typst_version }}/typst"
+        remote_src: true
+      when: not ansible_check_mode
+
+    - name: Use this version of Typst
+      ansible.builtin.file:
+        src: "{{ apps_home }}/.local/opt/typst-{{ apps_typst_version }}/typst"
+        dest: "{{ apps_home }}/.local/bin/typst"
+        state: link
+        force: "{{ ansible_check_mode }}"
+
+    # Draws with Chrome, so it need not download a browser of its own.
+    - name: Install Mermaid
+      ansible.builtin.command: npm install -g @mermaid-js/mermaid-cli@{{ apps_mermaid_version }}
+      args:
+        creates: "{{ apps_home }}/.local/share/npm-global/bin/mmdc"
+      environment:
+        PUPPETEER_SKIP_DOWNLOAD: "1"

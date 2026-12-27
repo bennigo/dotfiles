@@ -24,6 +24,14 @@ plug "zsh-users/zsh-autosuggestions"
 plug "zap-zsh/supercharge"
 plug "zap-zsh/vim"
 plug "zap-zsh/zap-prompt"
+# Machine name first, a colour for each, so it is clear where a command will run.
+case ${HOST%%.*} in
+  eldey) _host_colour=blue ;;
+  holuhraun) _host_colour=magenta ;;
+  *) _host_colour=yellow ;;
+esac
+PROMPT="%B%F{$_host_colour}%m%f%b $PROMPT"
+unset _host_colour
 plug "zap-zsh/fzf"
 plug "zap-zsh/exa"
 plug "zsh-users/zsh-syntax-highlighting"

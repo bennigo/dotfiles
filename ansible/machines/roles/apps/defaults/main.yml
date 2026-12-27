@@ -1,0 +1,40 @@
+apps_packages:
+  # maps
+  - gdal-bin
+  - gmt
+  - gmt-dcw
+  - gmt-gshhg-high
+  - python3-gdal
+  - qgis
+  - qgis-plugin-grass
+  - qmapshack
+  - viking
+  # LaTeX: not texlive-full, which also brings every language and all manuals
+  - biber
+  - latexmk
+  - lmodern
+  - texlive-bibtex-extra
+  - texlive-extra-utils
+  - texlive-fonts-extra
+  - texlive-fonts-recommended
+  - texlive-lang-european
+  - texlive-latex-extra
+  - texlive-luatex
+  - texlive-plain-generic
+  - texlive-publishers
+  - texlive-science
+  - texlive-xetex
+  # Icelandic
+  - hunspell-is
+  - hyphen-is
+  # for the ones below
+  - flatpak
+  - xdg-desktop-portal-gtk
+
+# These versions, and not Ubuntu's, because the user's shortcuts start them by these names.
+apps_flatpaks: [org.libreoffice.LibreOffice, org.zotero.Zotero]
+
+apps_typst_version: 0.15.1
+apps_typst_sha256: a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
+apps_mermaid_version: 11.12.0
+apps_home: "{{ ansible_facts.user_dir }}"

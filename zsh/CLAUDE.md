@@ -53,6 +53,7 @@ Plugins loaded via `plug` in `.zshrc`:
 > `plug` call.** The `zap-zsh/supercharge` plugin sets `HISTFILE`/`HISTSIZE`/`SAVEHIST`
 > when it loads, silently overriding anything configured earlier (this is what previously
 > caused history to be lost and to live inside the repo).
+- **Prompt**: machine name first (`eldey` blue, `holuhraun` magenta, others yellow), set in `.zshrc` after `zap-prompt`
 - **Editor**: `nvim`
 - **Terminal**: `foot`
 - **Browser**: Firefox
