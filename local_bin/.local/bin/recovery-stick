@@ -9,7 +9,7 @@
 # Never keep the passphrase with the stick.
 set -euo pipefail
 umask 077
-export LC_ALL=C
+export LC_ALL=C.UTF-8
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 usage() { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
@@ -49,6 +49,8 @@ test_copy() {
     [ ! -d "$d/locked" ] || open_all "$d/locked" "$LOCKED_KEYS"
 }
 
+open_one() { GNUPGHOME="$WORK/gnupg" gpg --quiet --decrypt "$1" >/dev/null 2>&1; }
+
 # Open every password in one store on the stick. The GPG folder is only used to find the program that asks.
 open_all() {
     local d=$1 pin n=0 bad=0 f what=passwords
@@ -56,7 +58,9 @@ open_all() {
     WORK=$(mktemp -d "${XDG_RUNTIME_DIR:-/dev/shm}/recovery.XXXXXX") # in memory, removed at the end
     mkdir "$WORK/gnupg" "$WORK/store"
     pin=$(grep -hs '^pinentry-program' "$2/gpg-agent.conf" || true)
-    printf '%s\n' "$pin" 'default-cache-ttl 300' 'max-cache-ttl 300' >"$WORK/gnupg/gpg-agent.conf"
+    # GPG 2.4.8 often refuses the right passphrase for a key that was just imported. With a log file it is rare
+    # (2026-12-28: 4 of 45 test sticks, 45 of 45 without). The second round below takes care of the rest.
+    printf '%s\n' "$pin" 'default-cache-ttl 300' 'max-cache-ttl 300' 'log-file /dev/null' >"$WORK/gnupg/gpg-agent.conf"
     tar -xf "$d/password-store.tar" -C "$WORK/store"
     GNUPGHOME="$WORK/gnupg" gpg --batch --quiet --import "$d/gpg-private-key.asc" 2>/dev/null ||
         die "the GPG key on the stick cannot be imported"
@@ -64,7 +68,7 @@ open_all() {
     echo "  opening all $what, using only the stick (type the passphrase of $([ "$what" = passwords ] && echo pass || echo passl))"
     while IFS= read -r -d '' f; do
         n=$((n + 1))
-        if ! GNUPGHOME="$WORK/gnupg" gpg --quiet --decrypt "$f" >/dev/null 2>&1; then
+        if ! open_one "$f" && ! { [ "$n" = 1 ] && echo "  not accepted, one more round" && open_one "$f"; }; then
             bad=$((bad + 1))
             [ "$n" = 1 ] && die "the first password did not open. Wrong passphrase, or the wrong key on the stick"
             echo "  cannot open: ${f#"$WORK/store/"}" >&2
@@ -112,19 +116,28 @@ You need the passphrase of the GPG key. It is not on this stick.
 On a blank Linux machine, in this folder:
 
   sudo apt install gnupg pass git git-crypt
+  mkdir -m 700 ~/.gnupg
+  echo "log-file /dev/null" > ~/.gnupg/gpg-agent.conf
   gpg --import gpg-private-key.asc
   mkdir -p ~/.password-store
   tar -xf password-store.tar -C ~/.password-store
   pass                       lists everything
-  pass show recovery/github  GitHub codes, if the phone is lost too
+$([ -d "$new/locked" ] || echo "  pass show recovery/github  GitHub codes, if the phone is lost too")
+
+If GPG says "Bad Passphrase" although you typed it right: type it again, several times. GPG 2.4.8 often refuses
+the right passphrase the first times after a key was imported. The log-file line above makes it rare.
 
 If there is a folder "locked": it is a second store with its own key and its own passphrase.
 
   mkdir -m 700 ~/.gnupg-locked ~/.password-store-locked
+  echo "log-file /dev/null" > ~/.gnupg-locked/gpg-agent.conf
   gpg --homedir ~/.gnupg-locked --import locked/gpg-private-key.asc
   tar -xf locked/password-store.tar -C ~/.password-store-locked
   export GNUPGHOME=~/.gnupg-locked PASSWORD_STORE_DIR=~/.password-store-locked
-  pass show recovery/github
+  pass show recovery/github  GitHub codes, if the phone is lost too
+
+That key also opens the encrypted part of the dotfiles: run "git-crypt unlock" in claude-private in the same terminal,
+after the export line above.
 
 Then follow ansible/FIRST_RUN.md in https://github.com/bennigo/dotfiles
 
