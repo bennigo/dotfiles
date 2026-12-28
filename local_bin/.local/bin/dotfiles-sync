@@ -173,8 +173,8 @@ generate_pass_commit_message() {
     fi
 
     # Count operations
-    local new_count=$(echo "$new_files" | grep -c . || echo 0)
-    local del_count=$(echo "$deleted_files" | grep -c . || echo 0)
+    local new_count=$(echo "$new_files" | grep -c . || true)
+    local del_count=$(echo "$deleted_files" | grep -c . || true)
     local mod_count=$(($(echo "$modified_files" | wc -l) - new_count - del_count))
 
     # Build message
@@ -278,7 +278,10 @@ sync_password_store() {
     local commit_msg=$(generate_pass_commit_message "$PASSWORD_STORE_DIR")
 
     log_info "Committing password-store changes: $commit_msg"
-    git commit -m "$commit_msg"
+    if ! git commit -m "${commit_msg:-Update password store}"; then
+        log_error "Failed to commit password-store changes"
+        return 1
+    fi
 
     # Push changes
     log_info "Pushing password-store changes..."
