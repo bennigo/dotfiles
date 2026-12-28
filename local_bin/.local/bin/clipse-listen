@@ -1,0 +1,17 @@
+#!/bin/bash
+# Saves what is copied in the clipboard history (clipse), except passwords copied with "pass -c" or "passl -c".
+# Started by Sway. Run it again to restart it. Replaces "clipse -listen", which saves everything.
+umask 077
+if [ "$1" = store ]; then
+    # A sign older than 10 minutes was left behind by a program that was killed.
+    if [ -n "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'clipboard-secret.*' -mmin -10 -print -quit 2>/dev/null)" ]; then
+        exec cat >/dev/null
+    fi
+    exec clipse --wl-store
+fi
+me=$(readlink -f "$0")
+pkill -u "$UID" -f '^wl-paste --type (text|image/png) --watch .*clipse'
+chmod -f 600 "${XDG_CONFIG_HOME:-$HOME/.config}/clipse/clipboard_history.json"
+wl-paste --type image/png --watch "$me" store >/dev/null 2>&1 &
+wl-paste --type text --watch "$me" store >/dev/null 2>&1 &
+wait

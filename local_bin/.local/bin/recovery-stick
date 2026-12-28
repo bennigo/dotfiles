@@ -5,16 +5,20 @@
 #   recovery-stick test  DIR                     test a stick (do this after plugging it in again)
 #
 # On the stick (DIR/recovery): the private GPG key (still locked with its passphrase), the pass folder, README.txt,
-# checksums and any --extra files. The previous copy stays in DIR/recovery.old.
+# checksums and any --extra files. The same for the locked store (passl), in the folder "locked", if this machine has one. The previous copy stays in DIR/recovery.old.
 # Never keep the passphrase with the stick.
 set -euo pipefail
 umask 077
 export LC_ALL=C
 
 die() { echo "ERROR: $*" >&2; exit 1; }
-usage() { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,11s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
 
 STORE="${PASSWORD_STORE_DIR:-$HOME/.password-store}"
+KEYS="${GNUPGHOME:-$HOME/.gnupg}"
+LOCKED_STORE="${PASSWORD_STORE_LOCKED_DIR:-$HOME/.password-store-locked}"
+LOCKED_KEYS="${GNUPGHOME_LOCKED:-$HOME/.gnupg-locked}"
+GPG_TTY=$(tty) && export GPG_TTY || unset GPG_TTY
 WORK=""
 cleanup() {
     [ -n "$WORK" ] || return 0
@@ -36,21 +40,28 @@ check_stick() {
 forget_cache() { find "$1" -type f -exec dd if={} iflag=nocache count=0 status=none \; 2>/dev/null || true; }
 
 test_copy() {
-    local d=$1 pin n=0 bad=0 f
+    local d=$1
     [ -f "$d/SHA256SUMS" ] || die "no recovery copy in $d"
     forget_cache "$d"
     (cd "$d" && sha256sum --quiet -c SHA256SUMS) || die "files on the stick are damaged or missing"
     echo "  files undamaged"
+    open_all "$d" "$KEYS"
+    [ ! -d "$d/locked" ] || open_all "$d/locked" "$LOCKED_KEYS"
+}
 
+# Open every password in one store on the stick. The GPG folder is only used to find the program that asks.
+open_all() {
+    local d=$1 pin n=0 bad=0 f what=passwords
+    [ "${d##*/}" != locked ] || what="locked passwords"
     WORK=$(mktemp -d "${XDG_RUNTIME_DIR:-/dev/shm}/recovery.XXXXXX") # in memory, removed at the end
     mkdir "$WORK/gnupg" "$WORK/store"
-    pin=$(grep -hs '^pinentry-program' "${GNUPGHOME:-$HOME/.gnupg}/gpg-agent.conf" || true)
+    pin=$(grep -hs '^pinentry-program' "$2/gpg-agent.conf" || true)
     printf '%s\n' "$pin" 'default-cache-ttl 300' 'max-cache-ttl 300' >"$WORK/gnupg/gpg-agent.conf"
     tar -xf "$d/password-store.tar" -C "$WORK/store"
     GNUPGHOME="$WORK/gnupg" gpg --batch --quiet --import "$d/gpg-private-key.asc" 2>/dev/null ||
         die "the GPG key on the stick cannot be imported"
 
-    echo "  opening every password, using only the stick (type your passphrase)"
+    echo "  opening all $what, using only the stick (type the passphrase of $([ "$what" = passwords ] && echo pass || echo passl))"
     while IFS= read -r -d '' f; do
         n=$((n + 1))
         if ! GNUPGHOME="$WORK/gnupg" gpg --quiet --decrypt "$f" >/dev/null 2>&1; then
@@ -61,31 +72,37 @@ test_copy() {
     done < <(find "$WORK/store" -name .git -prune -o -name '*.gpg' -type f -print0)
     cleanup
     WORK=""
-    [ "$n" -gt 0 ] || die "no passwords on the stick"
-    [ "$bad" = 0 ] || die "$bad of $n passwords did not open"
-    echo "  all $n passwords open"
+    [ "$n" -gt 0 ] || die "no $what on the stick"
+    [ "$bad" = 0 ] || die "$bad of $n $what did not open"
+    echo "  all $n $what open"
 }
 
-write_copy() {
-    local mp=$1 new="$1/recovery.new" ids packets f
-    shift
-    [ -f "$STORE/.gpg-id" ] || die "no password store in $STORE"
-    mapfile -t ids < <(find "$STORE" -name .git -prune -o -name .gpg-id -exec sed 's/[[:space:]]*#.*//' {} + | grep . | sort -u)
-    f=$(find "$STORE" -name .git -prune -o -type f ! -name '*.gpg' ! -name '.gpg-id' ! -name '.git*' -print)
+# Put one store and its private key in a folder on the stick.
+add_store() {
+    local store=$1 keys=$2 to=$3 ids packets f
+    [ -f "$store/.gpg-id" ] || die "no password store in $store"
+    mapfile -t ids < <(find "$store" -name .git -prune -o -name .gpg-id -exec sed 's/[[:space:]]*#.*//' {} + | grep . | sort -u)
+    f=$(find "$store" -name .git -prune -o -type f ! -name '*.gpg' ! -name '.gpg-id' ! -name '.git*' -print)
     [ -z "$f" ] || die "files in the store that are not encrypted: $f"
-
-    rm -rf -- "$new"
-    mkdir "$new"
-    echo "Writing to $mp"
-    gpg --armor --export-secret-keys "${ids[@]}" >"$new/gpg-private-key.asc"
-    [ -s "$new/gpg-private-key.asc" ] || die "no private key was exported"
+    mkdir -p "$to"
+    GNUPGHOME=$keys gpg --armor --export-secret-keys "${ids[@]}" >"$to/gpg-private-key.asc"
+    [ -s "$to/gpg-private-key.asc" ] || die "no private key was exported"
     # Every key and subkey must be locked with a passphrase.
-    packets=$(gpg --batch --list-packets "$new/gpg-private-key.asc" 2>/dev/null)
+    packets=$(gpg --batch --list-packets "$to/gpg-private-key.asc" 2>/dev/null)
     if [ "$(grep -cE '^:secret (sub )?key packet' <<<"$packets")" != "$(grep -cE '^[[:space:]]+iter\+salt S2K' <<<"$packets")" ]; then
         rm -rf -- "$new"
         die "the GPG key has no passphrase. It was not left on the stick"
     fi
-    tar -cf "$new/password-store.tar" -C "$STORE" .
+    tar -cf "$to/password-store.tar" -C "$store" .
+}
+
+write_copy() {
+    local mp=$1 new="$1/recovery.new" f
+    shift
+    rm -rf -- "$new"
+    echo "Writing to $mp"
+    add_store "$STORE" "$KEYS" "$new"
+    [ ! -d "$LOCKED_STORE" ] || add_store "$LOCKED_STORE" "$LOCKED_KEYS" "$new/locked"
     for f in "$@"; do cp -- "$f" "$new/"; done
     cat >"$new/README.txt" <<EOF
 Recovery copy, written $(date +%F) on $(uname -n).
@@ -100,6 +117,14 @@ On a blank Linux machine, in this folder:
   tar -xf password-store.tar -C ~/.password-store
   pass                       lists everything
   pass show recovery/github  GitHub codes, if the phone is lost too
+
+If there is a folder "locked": it is a second store with its own key and its own passphrase.
+
+  mkdir -m 700 ~/.gnupg-locked ~/.password-store-locked
+  gpg --homedir ~/.gnupg-locked --import locked/gpg-private-key.asc
+  tar -xf locked/password-store.tar -C ~/.password-store-locked
+  export GNUPGHOME=~/.gnupg-locked PASSWORD_STORE_DIR=~/.password-store-locked
+  pass show recovery/github
 
 Then follow ansible/FIRST_RUN.md in https://github.com/bennigo/dotfiles
 

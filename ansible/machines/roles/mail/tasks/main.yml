@@ -1,0 +1,8 @@
+# Read, fetch, search and send mail. Only the programs: accounts and automatic fetching come after the passwords.
+# "false" removes nothing.
+- name: Install the mail programs
+  ansible.builtin.apt:
+    name: [neomutt, isync, msmtp, notmuch, w3m, lynx]
+    install_recommends: false
+  become: true
+  when: modules.mail

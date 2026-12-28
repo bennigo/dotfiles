@@ -13,6 +13,9 @@ modules:
   desktop: true
   apps: true
   postgres: true
+  secrets: true
+  mail: true
+  work: true
   jobs: true
 
 hardware_tpm_unlock: true

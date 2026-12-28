@@ -75,7 +75,7 @@ exec_always swaybg -i $wallpaper -m fill
 # automounting requires udisks2
 exec /usr/bin/lxqt-policykit-agent &
 exec udiskie --smart-tray --notify
-exec clipse -listen  # run the background listener on startup
+exec clipse-listen  # clipboard history, without passwords from pass -c
 # Ask for the GPG passphrase once after login, so backup-claude-sessions can read its
 # restic password later (cached 8 h). Nothing is kept in the environment.
 exec sh -c 'sleep 3; pass show restic/ai-sessions >/dev/null 2>&1'
@@ -328,7 +328,7 @@ bindsym $mod+Shift+f exec ~/.local/bin/sway-ranger popup
 
 # Bind floating shell with TUI selection to something nice
 ## Clipboard // Open Clipse (clipboard/TUI) // 📋 ##
-bindsym $mod+p exec $term --class "clipse" ${HOME}/.local/bin/clipse
+bindsym $mod+p exec $term --class "clipse" clipse
 ## Screenshots // Screen annotate (swappy) // ✍️ ##
 bindsym $mod+Shift+p exec $term --class "clipse" zsh -i ${HOME}/.local/bin/run_swappy.sh
 

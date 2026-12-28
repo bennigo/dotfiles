@@ -8,6 +8,7 @@ set -euo pipefail
 DOTFILES_DIR="$HOME/.dotfiles"
 CLAUDE_PRIVATE_DIR="$DOTFILES_DIR/claude-private"
 PASSWORD_STORE_DIR="${PASSWORD_STORE_DIR:-$HOME/.password-store}"
+PASSWORD_STORE_LOCKED_DIR="${PASSWORD_STORE_LOCKED_DIR:-$HOME/.password-store-locked}"
 BGOVAULT_DIR="${BGOVAULT_DIR:-$HOME/notes/bgovault}"
 
 # Colors for output
@@ -212,8 +213,9 @@ generate_pass_commit_message() {
     echo "$message"
 }
 
-# Sync password-store repository
+# Sync one password store: the open one, or the folder given
 sync_password_store() {
+    local PASSWORD_STORE_DIR="${1:-$PASSWORD_STORE_DIR}"
     if [[ ! -d "$PASSWORD_STORE_DIR" ]]; then
         log_warning "Password store directory not found: $PASSWORD_STORE_DIR"
         return 0
@@ -801,6 +803,10 @@ main() {
             log_info "[DRY RUN] Would sync password-store repository"
         else
             sync_password_store || exit_code=$?
+            # The locked store (passl), on machines that have it
+            if [[ -d "$PASSWORD_STORE_LOCKED_DIR" ]]; then
+                sync_password_store "$PASSWORD_STORE_LOCKED_DIR" || exit_code=$?
+            fi
         fi
     fi
 

@@ -1,0 +1,12 @@
+#!/bin/bash
+# pass for the locked store: its own GPG key and folder, and the passphrase is asked for every time, in the terminal.
+# A program without a terminal is refused. Same commands as pass: passl, passl show X, passl -c X, passl insert X
+export PASSWORD_STORE_DIR=${PASSWORD_STORE_LOCKED_DIR:-$HOME/.password-store-locked}
+export GNUPGHOME=${GNUPGHOME_LOCKED:-$HOME/.gnupg-locked}
+[ -d "$GNUPGHOME" ] || { echo "passl: there is no locked store on this machine ($GNUPGHOME)" >&2; exit 1; }
+# The terminal this was typed in, also when input or output goes through a pipe.
+t=$(ps -o tty= -p $$ | tr -d ' ')
+if [ "$t" = "?" ]; then unset GPG_TTY; else export GPG_TTY=/dev/$t; fi
+# Start the agent without a terminal of its own. Otherwise it would show background questions in this one.
+env -u GPG_TTY -u DISPLAY -u WAYLAND_DISPLAY setsid gpgconf --launch gpg-agent </dev/null >/dev/null 2>&1
+exec "$(dirname "$(readlink -f "$0")")/pass" "$@"

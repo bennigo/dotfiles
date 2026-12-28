@@ -1,0 +1,7 @@
+# What vpn-vedur and mount-ananas need. Nothing connects by itself. "false" removes nothing.
+- name: Install the VPN and network drive programs
+  ansible.builtin.apt:
+    name: [openconnect, expect, cifs-utils, keyutils]
+    install_recommends: false
+  become: true
+  when: modules.work

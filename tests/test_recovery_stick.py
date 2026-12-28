@@ -34,6 +34,7 @@ class Box:
         self.env = os.environ | {
             "GNUPGHOME": str(self.home),
             "PASSWORD_STORE_DIR": str(self.store),
+            "PASSWORD_STORE_LOCKED_DIR": str(root / "no-locked-store"),
             "RECOVERY_STICK_ANY_DIR": "1",
         }
         loop = ["--batch", "--quiet", "--pinentry-mode", "loopback"]
@@ -141,3 +142,23 @@ def test_nothing_is_left_in_memory(box: Box) -> None:
     run = Path(os.environ.get("XDG_RUNTIME_DIR", "/dev/shm"))
     assert box.run("write", str(box.stick))[0] == 0
     assert not list(run.glob("recovery.*"))
+
+
+@pytest.fixture
+def two(box: Box) -> Iterator[Box]:
+    """The same, with a locked store that has another key and another passphrase."""
+    for other in make("another-passphrase"):
+        box.env |= {"PASSWORD_STORE_LOCKED_DIR": str(other.store), "GNUPGHOME_LOCKED": str(other.home)}
+        yield box
+
+
+def test_locked_store_goes_along(two: Box) -> None:
+    code, out = two.run("write", str(two.stick))
+    assert code == 0 and "all 2 passwords open" in out and "all 2 locked passwords open" in out, out
+
+
+def test_damage_in_the_locked_store_is_noticed(two: Box) -> None:
+    (Path(two.env["PASSWORD_STORE_LOCKED_DIR"]) / "a/broken.gpg").write_text("not encrypted data")
+    code, out = two.run("write", str(two.stick))
+    assert code != 0 and "1 of 3 locked passwords did not open" in out, out
+    assert not (two.stick / "recovery").exists()

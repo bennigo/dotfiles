@@ -28,6 +28,9 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `desktop` | Sway, Waybar, kitty and the rest, chosen at the login screen. Screens: `roles/desktop/files/kanshi-<machine>` |
 | `apps` | Chrome, Obsidian, LibreOffice, Zotero, GIMP, Inkscape, Spotify, Termius, Zoom, Syncthing (not started), map tools (QGIS, GMT, QMapShack, Viking), LaTeX, Typst, Mermaid |
 | `postgres` | PostgreSQL 18, only from the machine itself |
+| `secrets` | the programs for the password stores, `pass` (open) and `passl` (locked). Never the keys or passwords |
+| `mail` | neomutt, mbsync, msmtp, notmuch. Accounts come after the passwords |
+| `work` | what `vpn-vedur` and `mount-ananas` need. Nothing connects by itself |
 | `backup` | **parked, used by no machine yet.** `backup-home`: encrypted backups with `restic`, alerts, and a restore test. `backup-home` without arguments explains it. Tests: `tests/test_backup_home.py`. Still to write: its timers |
 | `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else |
 

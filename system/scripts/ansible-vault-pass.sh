@@ -6,6 +6,11 @@
 
 PASS_ENTRY="ansible/vault"
 
+# In the locked store on machines that have moved it there: asks for the passphrase in the terminal.
+if [ -f "${PASSWORD_STORE_LOCKED_DIR:-$HOME/.password-store-locked}/$PASS_ENTRY.gpg" ]; then
+    exec passl show "$PASS_ENTRY"
+fi
+
 # Check if pass is available
 if ! command -v pass >/dev/null 2>&1; then
     echo "Error: pass is not installed" >&2

@@ -1,0 +1,15 @@
+#!/bin/bash
+# The normal pass, but "pass -c" stays out of the clipboard history. pass clears the clipboard after 45 seconds;
+# clipse keeps its own copy in a readable file. While the sign below exists, clipse-listen saves nothing.
+real=/usr/bin/pass
+clip=
+for a in "$@"; do case $a in --) break ;; -c* | --clip*) clip=1 ;; esac; done
+[ -n "$clip" ] && [ -n "$XDG_RUNTIME_DIR" ] || exec "$real" "$@"
+sign=$XDG_RUNTIME_DIR/clipboard-secret.$$
+trap 'rm -f "$sign"' EXIT
+trap 'exit 130' INT TERM HUP
+: >"$sign" || exit 1
+"$real" "$@"
+code=$?
+sleep 1 # let the clipboard program see the copy before the sign goes
+exit "$code"
