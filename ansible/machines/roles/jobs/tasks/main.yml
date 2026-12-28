@@ -27,12 +27,17 @@
   register: jobs_files
 
 # Read by dotfiles-sync: such a machine fetches the dotfiles but never commits or pushes them.
-- name: Say whether this machine only follows the dotfiles
-  community.general.git_config:
-    repo: "{{ ansible_facts.user_dir }}/.dotfiles"
-    scope: local
-    name: dotfiles.pullonly
-    value: "{{ jobs_dotfiles_pull_only | string | lower }}"
+- name: Read whether this machine only follows the dotfiles
+  ansible.builtin.command: git -C {{ ansible_facts.user_dir | quote }}/.dotfiles config --local --get dotfiles.pullonly
+  register: jobs_follow
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Set whether this machine only follows the dotfiles
+  ansible.builtin.command: git -C {{ ansible_facts.user_dir | quote }}/.dotfiles config --local dotfiles.pullonly {{ jobs_dotfiles_pull_only | string | lower }}
+  when: (jobs_follow.stdout | default('') or 'false') != (jobs_dotfiles_pull_only | string | lower)
+  changed_when: true
 
 - name: Turn each timer on at its owner, off elsewhere
   ansible.builtin.systemd_service:
