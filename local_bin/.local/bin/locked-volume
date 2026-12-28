@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# A second encrypted volume, for secrets on a machine that starts by itself. It stays closed until you open it.
+#
+#   locked-volume make [SIZE]   make it (20G if nothing else is said). You choose its password
+#   locked-volume open          open it. Needed after every restart
+#   locked-volume close         close it
+#   locked-volume status        open or closed
+#   locked-volume remove        delete it and everything on it
+#
+# It is an encrypted file on the system disk, seen as the folder /srv/locked when open. The locked password store (passl)
+# is on it, with links from the home folder. It is never opened automatically, and a restart does not wait for it.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+# Other values only in tests.
+FILE=${LOCKED_VOLUME_FILE:-/var/lib/locked-volume.img} DIR=${LOCKED_VOLUME_DIR:-/srv/locked} NAME=${LOCKED_VOLUME_NAME:-locked}
+DEV=/dev/mapper/$NAME
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+is_mounted() { mountpoint -q -- "$DIR"; }
+is_unlocked() { [ -e "$DEV" ]; }
+exists() { sudo test -e "$FILE"; }
+
+# Without root: is the thing mounted here really the encrypted one?
+check_mount() { [ "$(readlink -f "$(findmnt -no SOURCE --mountpoint "$DIR")")" = "$(readlink -f "$DEV")" ] || die "something else is mounted on $DIR"; }
+
+DONE=1
+clean_up() {
+    [ -z "$DONE" ] || return 0
+    sudo umount "$DIR" 2>/dev/null || true
+    sudo cryptsetup close "$NAME" 2>/dev/null || true
+    sudo rm -f -- "$FILE.new"
+    sudo rmdir -- "$DIR" 2>/dev/null || true
+    echo "Stopped. Nothing was made." >&2
+}
+
+make() {
+    local size=${1:-20G} bytes free answer
+    [ -t 0 ] || die "run this in a terminal"
+    bytes=$(numfmt --from=iec "$size") || die "the size must look like 20G"
+    [ "$bytes" -ge $((64 * 1024 * 1024)) ] || die "too small"
+    ! exists || die "$FILE exists already"
+    ! is_unlocked || die "$DEV is in use"
+    [ ! -e "$DIR" ] || die "$DIR exists already"
+    free=$(df --output=avail -B1 "$(dirname "$FILE")" | tail -1)
+    [ $((free - bytes)) -gt $((5 * 1024 * 1024 * 1024)) ] || die "not enough free space: at least 5 GB must be left"
+    read -rp "Make an encrypted volume of $size on $(uname -n)? Type yes: " answer
+    [ "$answer" = yes ] || die "nothing was made"
+    DONE=""
+    trap clean_up EXIT
+    trap 'exit 130' INT TERM HUP
+    sudo rm -f -- "$FILE.new"
+    sudo install -m 600 /dev/null "$FILE.new"
+    sudo fallocate -l "$bytes" "$FILE.new"
+    echo "Choose the password of the volume. You type it after every restart. It is asked for twice, then once more to test it."
+    sudo cryptsetup luksFormat --batch-mode --verify-passphrase --type luks2 --label "$NAME" "$FILE.new"
+    sudo cryptsetup open "$FILE.new" "$NAME"
+    sudo mkfs.ext4 -q -L "$NAME" -m 0 -E "root_owner=$(id -u):$(id -g)" "$DEV"
+    # Root owns the folder underneath, so nothing can be written there by mistake while the volume is closed.
+    sudo install -d -m 755 "$DIR"
+    sudo mount -o nosuid,nodev "$DEV" "$DIR"
+    chmod 700 "$DIR"
+    rmdir "$DIR/lost+found" 2>/dev/null || sudo rmdir "$DIR/lost+found"
+    sudo umount "$DIR"
+    sudo cryptsetup close "$NAME"
+    sudo mv -- "$FILE.new" "$FILE"
+    sync
+    DONE=1
+    echo "DONE. The volume is closed. Open it with: locked-volume open"
+}
+
+open() {
+    if is_mounted; then check_mount; echo "Already open: $DIR"; return 0; fi
+    exists || die "there is no volume on this machine. See: locked-volume make"
+    is_unlocked || sudo cryptsetup open "$FILE" "$NAME"
+    sudo mount -o nosuid,nodev "$DEV" "$DIR"
+    echo "Open: $DIR"
+}
+
+close() {
+    if [ -d "$DIR/gnupg" ]; then
+        gpgconf --homedir "$HOME/.gnupg-locked" --kill all 2>/dev/null || true
+    fi
+    if is_mounted; then
+        check_mount
+        sudo umount "$DIR" || die "a program is using $DIR. Still open"
+    fi
+    ! is_unlocked || sudo cryptsetup close "$NAME"
+    echo "Closed."
+}
+
+status() {
+    if is_mounted; then check_mount; echo open; df -h --output=size,used,avail "$DIR"
+    elif is_unlocked; then echo "half open: run locked-volume open, or close"; return 1
+    elif [ -d "$DIR" ]; then echo closed; return 1
+    else echo "no volume on this machine"; return 1; fi
+}
+
+remove() {
+    local answer
+    exists || die "there is no volume on this machine"
+    echo "This deletes the volume on $(uname -n) and EVERYTHING on it. There is no undo."
+    read -rp "Type DELETE: " answer
+    [ "$answer" = DELETE ] || die "nothing was deleted"
+    close
+    sudo rm -f -- "$FILE"
+    sudo rmdir -- "$DIR"
+    echo "DONE. Links to it in the home folder, if any, are still there."
+}
+
+case ${1:-} in
+make) make "${2:-}" ;;
+open | close | status | remove) "$1" ;;
+*) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac

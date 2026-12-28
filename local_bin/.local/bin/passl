@@ -3,6 +3,10 @@
 # A program without a terminal is refused. Same commands as pass: passl, passl show X, passl -c X, passl insert X
 export PASSWORD_STORE_DIR=${PASSWORD_STORE_LOCKED_DIR:-$HOME/.password-store-locked}
 export GNUPGHOME=${GNUPGHOME_LOCKED:-$HOME/.gnupg-locked}
+if [ -L "$GNUPGHOME" ] && [ ! -e "$GNUPGHOME" ]; then
+    echo "passl: the encrypted volume is closed. Open it with: locked-volume open" >&2
+    exit 1
+fi
 [ -d "$GNUPGHOME" ] || { echo "passl: there is no locked store on this machine ($GNUPGHOME)" >&2; exit 1; }
 # The terminal this was typed in, also when input or output goes through a pipe.
 t=$(ps -o tty= -p $$ | tr -d ' ')

@@ -18,6 +18,11 @@ STORE="${PASSWORD_STORE_DIR:-$HOME/.password-store}"
 KEYS="${GNUPGHOME:-$HOME/.gnupg}"
 LOCKED_STORE="${PASSWORD_STORE_LOCKED_DIR:-$HOME/.password-store-locked}"
 LOCKED_KEYS="${GNUPGHOME_LOCKED:-$HOME/.gnupg-locked}"
+# On some machines the locked store is on an encrypted volume, with links to it. A closed volume must not give a stick without it.
+for x in "$LOCKED_STORE" "$LOCKED_KEYS"; do
+    [ ! -L "$x" ] || [ -e "$x" ] || die "the encrypted volume with the locked store is closed. Open it with: locked-volume open"
+done
+[ ! -e "$LOCKED_STORE" ] || LOCKED_STORE=$(readlink -f -- "$LOCKED_STORE")
 GPG_TTY=$(tty) && export GPG_TTY || unset GPG_TTY
 WORK=""
 cleanup() {

@@ -120,6 +120,7 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 |--------|---------|
 | `pass` | `/usr/bin/pass`, but `pass -c` stays out of the clipboard history: while a sign file (`$XDG_RUNTIME_DIR/clipboard-secret.*`) exists, `clipse-listen` saves nothing |
 | `passl` | The locked store: own folder and GPG key (`~/.password-store-locked`, `~/.gnupg-locked`), passphrase asked for every time in the terminal. Refused without a terminal. Needs `default-cache-ttl 0`, `max-cache-ttl 0`, `no-allow-external-cache` and `pinentry-curses` in that folder's `gpg-agent.conf` |
+| `locked-volume` | Encrypted volume for the locked store on a machine that starts by itself: `make`, `open` (after every restart), `close`, `status`, `remove`. `passl` and `recovery-stick` say so when it is closed. Stores get there with `system/scripts/copy-password-store` |
 | `clipse-listen` | Fills the clipboard history. Replaces `clipse -listen`, which also saves passwords. Run again to restart |
 
 ### Backup
