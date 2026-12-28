@@ -1,42 +1,343 @@
-#!/usr/bin/env bash
-# Connect to vpn.vedur.is via openconnect using credentials from pass (accounts/bgo).
-# Username + password are injected automatically via expect.
-# The MFA step requires typing the 6-digit rolling code from MS Authenticator.
-#
-# TODO: Full GUI automation (zero typing) was attempted but blocked —
-# the AnyConnect CEF browser resists all Wayland input injection (wtype,
-# ydotool keystrokes, ydotool clipboard paste). Revisit when a workaround
-# is found or if Cisco updates the client. Possible future angles:
-#   - AT-SPI accessibility API
-#   - Add explicit TOTP method in Azure AD (needs IT) → pass-otp auto-inject
-#   - openconnect --external-browser for SAML push flow (just phone tap)
-set -euo pipefail
+#!/usr/bin/env python3
+"""Turns the work VPN on and off, in a terminal only, so it works over SSH too.
 
-VPN_HOST="vpn.vedur.is"
+  vpn-vedur          log in and turn it on (work ends the session after 24 hours)
+  vpn-vedur test     the same, but it turns itself off after 10 minutes
+  vpn-vedur status   is it on?
+  vpn-vedur off      turn it off
 
-_creds=$(pass show accounts/bgo)
-_user=$(printf '%s\n' "$_creds" | awk -F': ' 'tolower($1) == "email" { print $2; exit }')
-[[ -z "$_user" ]] && _user=$(printf '%s\n' "$_creds" | awk -F': ' 'tolower($1) ~ /^(username|login)$/ { print $2; exit }')
-_pass=$(printf '%s\n' "$_creds" | head -1)
-unset _creds
+User name and password come from pass (accounts/bgo). They go into Microsoft's own login page, in a browser without a
+window, and never onto a command line or into a file. You approve the login on the phone. The session key goes
+straight to /usr/local/sbin/work-vpn (Ansible role "work"), which needs sudo and opens only the roads to work."""
 
-if [[ -z "$_user" || -z "$_pass" ]]; then
-  echo "vpn-vedur: could not extract credentials from accounts/bgo" >&2
-  exit 1
-fi
+import html
+import http.cookiejar
+import json
+import os
+import re
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
-printf 'Connecting to %s as %s...\n' "$VPN_HOST" "$_user"
-printf 'Password injected automatically — type the 6-digit code from MS Authenticator when prompted.\n\n'
+GATEWAY = "https://vpn.vedur.is/"
+LOGIN_ORIGIN = "https://login.microsoftonline.com"
+QUIET = 25.0  # seconds without anything known on the page
+APPROVE = 100  # seconds to approve on the phone
+CLIENT = "4.10.08029"
+HELPER = "/usr/local/sbin/work-vpn"
+CARDS = "/sys/class/net"
 
-VPNPASS="$_pass" VPNUSER="$_user" VPNHOST="$VPN_HOST" \
-  expect -c '
-    # sudo-rs also prompts with "Password:". Let the user answer sudo by hand, and
-    # only start sending the VPN password once the marker shows sudo is done.
-    spawn sudo sh -c {echo VPN-READY; exec openconnect --protocol=anyconnect --user="$1" "$2"} \
-      sh $env(VPNUSER) $env(VPNHOST)
-    interact -o "VPN-READY" return
-    expect "Password:" { send "$env(VPNPASS)\r" }
-    interact
-  '
+STATE = """(() => {
+  const vis = s => { const e = document.querySelector(s); if (!e) return false;
+    const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none' &&
+      !e.closest('[aria-hidden=true], .moveOffScreen') && !e.disabled; };
+  const text = s => vis(s) ? document.querySelector(s).innerText.trim() : '';
+  const first = l => l.map(text).find(t => t) || '';
+  return { origin: location.origin, title: document.title, ready: document.readyState,
+    email: vis('input[name=loginfmt]'), password: vis('input[name=passwd]'), code: vis('input[name=otc]'),
+    usePassword: vis('#idA_PWD_SwitchToPassword'),
+    number: first(['#idRichContext_DisplaySign', '#idRemoteNGC_DisplaySign']),
+    approve: vis('#idDiv_SAOTCAS_Title') || vis('#idDiv_SAOTCAS_Description'),
+    push: vis('[data-value=PhoneAppNotification]'), otp: vis('[data-value=PhoneAppOTP]'),
+    stay: vis('#idBtn_Back') && (vis('#KmsiCheckboxField') || vis('#KmsiDescription') || vis('[name=DontShowAgain]')),
+    error: first(['#usernameError', '#passwordError', '#idTD_Error', '#idSpan_SAOTCC_Error_OTC', '#idDiv_SAASDS_Title',
+      '#idDiv_SAASTO_Title', '#exceptionMessageContainer', '#service_exception_message']),
+    text: document.body ? document.body.innerText.replace(/\\s*\\n\\s*/g, '\\n').trim().slice(0, 700) : '' };
+})()"""
 
-unset _pass _user
+
+class Stop(Exception):
+    """The login cannot go on. The text is for the user."""
+
+
+class Browser:
+    """Chrome without a window, reached through a pipe that no other program can open."""
+
+    def __init__(self) -> None:
+        self.dir = tempfile.mkdtemp(prefix="vpn-login-", dir=os.environ.get("XDG_RUNTIME_DIR", "/dev/shm"))
+        to_read, self.to = os.pipe()
+        self.back, back_write = os.pipe()
+        # Chrome reads on 3 and writes on 4. First move both clear of those numbers.
+        r, w = os.dup(to_read), os.dup(back_write)
+        while min(r, w) < 10:
+            r, w = os.dup(r), os.dup(w)
+        for fd in (r, w):
+            os.set_inheritable(fd, True)
+        self.proc = subprocess.Popen(
+            ["bash", "-c", f'exec 3<&{r} 4>&{w} {r}<&- {w}>&-; exec "$@"', "bash", "google-chrome", "--headless=new",
+             "--remote-debugging-pipe", f"--user-data-dir={self.dir}", "--no-first-run", "--disable-extensions",
+             "--disable-sync", "--password-store=basic", "--window-size=1200,1000", "about:blank"],
+            pass_fds=(r, w), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        for fd in (to_read, back_write, r, w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        self.buffer, self.count, self.session = b"", 0, None
+        try:
+            target = self.call("Target.createTarget", url="about:blank")["targetId"]
+            self.session = self.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        except BaseException:
+            self.close()
+            raise
+
+    def call(self, method: str, _wait: float = 15, **params: object) -> dict:
+        self.count += 1
+        message = {"id": self.count, "method": method, "params": params}
+        if self.session:
+            message["sessionId"] = self.session
+        os.write(self.to, json.dumps(message).encode() + b"\0")
+        end = time.monotonic() + _wait
+        while True:
+            while b"\0" in self.buffer:
+                raw, self.buffer = self.buffer.split(b"\0", 1)
+                reply = json.loads(raw)
+                if reply.get("id") == self.count:
+                    if "error" in reply:
+                        raise RuntimeError(reply["error"].get("message", "browser error"))
+                    return reply["result"]
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.back], [], [], left)[0]:
+                raise Stop("The hidden browser does not answer.")
+            data = os.read(self.back, 65536)
+            if not data:
+                raise Stop("The hidden browser closed.")
+            self.buffer += data
+
+    def js(self, code: str) -> object:
+        return self.call("Runtime.evaluate", expression=code, returnByValue=True)["result"].get("value")
+
+    def state(self) -> dict | None:
+        try:
+            value = self.js(STATE)
+        except RuntimeError:  # between two pages
+            return None
+        return value if isinstance(value, dict) else None
+
+    def click(self, selector: str) -> None:
+        self.js(f"document.querySelector({json.dumps(selector)})?.click()")
+
+    def type(self, selector: str, text: str) -> None:
+        self.js(f"(e => {{ e.focus(); e.select(); }})(document.querySelector({json.dumps(selector)}))")
+        self.call("Input.insertText", text=text)
+
+    def cookies(self) -> dict[str, str]:
+        found = self.call("Network.getCookies", urls=[GATEWAY, urllib.parse.urljoin(GATEWAY, "/+CSCOE+/")])
+        return {c["name"]: c["value"] for c in found["cookies"]}
+
+    def close(self) -> None:
+        self.proc.terminate()
+        try:
+            self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        for _ in range(10):
+            shutil.rmtree(self.dir, ignore_errors=True)
+            if not os.path.exists(self.dir):
+                break
+            time.sleep(0.3)
+
+
+def credentials() -> tuple[str, str]:
+    entry = subprocess.run(["pass", "show", "accounts/bgo"], check=True, stdout=subprocess.PIPE, text=True).stdout
+    lines = entry.splitlines()
+    fields = {k.strip().lower(): v.strip() for k, _, v in (line.partition(":") for line in lines[1:])}
+    user = next((fields[k] for k in ("email", "username", "login") if fields.get(k)), "")
+    if not user or not lines[0]:
+        raise Stop("No user name or password in accounts/bgo.")
+    return user, lines[0]
+
+
+def gateway(opener: urllib.request.OpenerDirector, kind: str, body: str) -> str:
+    xml = (
+        f'<?xml version="1.0" encoding="UTF-8"?><config-auth client="vpn" type="{kind}" aggregate-auth-version="2">'
+        f'<version who="vpn">{CLIENT}</version><device-id>linux-64</device-id>{body}</config-auth>'
+    )
+    headers = {
+        "User-Agent": f"AnyConnect Linux_64 {CLIENT}", "X-Transcend-Version": "1", "X-Aggregate-Auth": "1",
+        "X-Support-HTTP-Auth": "true", "Content-Type": "application/x-www-form-urlencoded",
+    }  # fmt: skip
+    with opener.open(urllib.request.Request(GATEWAY, xml.encode(), headers), timeout=20) as reply:
+        return reply.read().decode()
+
+
+def field(xml: str, name: str) -> str:
+    found = re.search(rf"<{name}(?: [^>]*)?>(.*?)</{name}>", xml, re.DOTALL)
+    return html.unescape(found[1]).strip() if found else ""
+
+
+def microsoft(browser: Browser, url: str, cookie: str, error_cookie: str) -> str:
+    """Go through the login pages. Every step is done once only."""
+    user, password = credentials()
+    browser.call("Network.enable")
+    browser.call("Page.navigate", _wait=30, url=url)
+    done: set[str] = set()
+    shown = ""
+    last = time.monotonic()
+    limit = QUIET
+    state: dict = {}
+    while time.monotonic() - last < limit:
+        time.sleep(0.4)
+        cookies = browser.cookies()
+        if cookies.get(cookie):
+            return cookies[cookie]
+        if cookies.get(error_cookie):
+            raise Stop(
+                "The gateway refused the login from Microsoft: " + urllib.parse.unquote(cookies[error_cookie])[:200]
+            )
+        state = browser.state() or {}
+        if not state or state["ready"] != "complete":
+            continue
+        if state["error"]:
+            raise Stop("Microsoft says: " + state["error"])
+        ours = state["origin"] == LOGIN_ORIGIN
+        step = ""
+        if state["number"] and state["number"] != shown:
+            shown = state["number"]
+            print(f"\n   >>> Type this number in Microsoft Authenticator:  {shown}\n", flush=True)
+            last, limit = time.monotonic(), APPROVE
+        elif state["number"]:
+            pass
+        elif state["approve"] and "approve" not in done:
+            step = "approve"
+            print("\n   >>> Approve the login in Microsoft Authenticator.\n", flush=True)
+        elif ours and state["email"] and "email" not in done:
+            step = "email"
+            browser.type("input[name=loginfmt]", user)
+            browser.click("#idSIButton9")
+            print("User name filled in.", flush=True)
+        elif ours and state["password"] and "password" not in done:
+            step = "password"
+            browser.type("input[name=passwd]", password)
+            browser.click("#idSIButton9")
+            print("Password filled in.", flush=True)
+        elif ours and state["usePassword"] and "usePassword" not in done:
+            step = "usePassword"
+            browser.click("#idA_PWD_SwitchToPassword")
+        elif ours and state["code"] and "code" not in done:
+            step = "code"
+            code = re.sub(r"\s", "", input("6-digit code from Microsoft Authenticator: "))
+            browser.type("input[name=otc]", code)
+            browser.js(
+                "(document.querySelector('#idSubmit_SAOTCC_Continue') || document.querySelector('#idSIButton9'))?.click()"
+            )
+        elif ours and (state["push"] or state["otp"]) and "method" not in done:
+            step = "method"
+            browser.click("[data-value=PhoneAppNotification]" if state["push"] else "[data-value=PhoneAppOTP]")
+        elif ours and state["stay"] and "stay" not in done:
+            step = "stay"
+            browser.click("#idBtn_Back")  # "Stay signed in?" No
+        if step:
+            done.add(step)
+            last, limit = time.monotonic(), APPROVE if step == "approve" else QUIET
+    where = f"\nPage: {state.get('title', '')} ({state.get('origin', '')})\n---\n{state.get('text', '')}\n---"
+    raise Stop(("Not approved in time." if shown or "approve" in done else "I do not know this page.") + where)
+
+
+def login() -> str:
+    """The session key for openconnect."""
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    ask = gateway(
+        opener, "init", f"<group-access>{GATEWAY}</group-access>"
+        "<capabilities><auth-method>single-sign-on-v2</auth-method></capabilities>",
+    )  # fmt: skip
+    url = html.unescape(field(ask, "sso-v2-login"))
+    opaque = re.search(r"<opaque.*?</opaque>", ask, re.DOTALL)
+    if not url or not opaque:
+        raise Stop("The gateway did not offer a Microsoft login.")
+    print("The gateway answered. Opening Microsoft's login page...", flush=True)
+    browser = Browser()
+    try:
+        token = microsoft(browser, url, field(ask, "sso-v2-token-cookie-name"), field(ask, "sso-v2-error-cookie-name"))
+    finally:
+        browser.close()
+    print("Microsoft accepted the login. Asking the gateway for a session...", flush=True)
+    reply = gateway(
+        opener, "auth-reply", f"<session-token/><session-id/>{opaque[0]}"
+        f"<auth><sso-token>{html.escape(token)}</sso-token></auth>",
+    )  # fmt: skip
+    session = field(reply, "session-token")
+    if not session:
+        kind = re.search(r'<config-auth[^>]*type="([^"]+)"', reply)
+        names = sorted(set(re.findall(r"<([a-z][\w-]*)", reply)))
+        raise Stop(
+            f"The gateway gave no session (answer: {kind[1] if kind else 'unknown'}). "
+            f"{field(reply, 'error') or field(reply, 'message')}\nFields in the answer: {' '.join(names)}"
+        )
+    return session
+
+
+def is_on() -> bool:
+    return os.path.exists(f"{CARDS}/workvpn")
+
+
+def status() -> int:
+    if not is_on():
+        print("The work VPN is off.")
+        return 1
+    since = subprocess.run(
+        ["systemctl", "show", "-P", "ActiveEnterTimestamp", "work-vpn.service"],
+        check=False,
+        stdout=subprocess.PIPE,
+        text=True,
+    ).stdout.strip()
+    print(f"The work VPN is on, since {since or 'unknown'}.")
+    return 0
+
+
+def turn_on(minutes: str) -> int:
+    if is_on():
+        print("The work VPN is already on.")
+        return 0
+    if os.path.exists(f"{CARDS}/cscotun0"):
+        raise Stop("Cisco's own VPN is on. Turn that off first.")
+    # sudo first: a mistyped password must not cost a login that was already approved on the phone.
+    subprocess.run(["sudo", "-v"], check=True)
+    session = login()
+    print("Turning the VPN on...", flush=True)
+    subprocess.run(
+        ["sudo", HELPER, "start", *([minutes] if minutes else [])], input=session + "\n", text=True, check=True
+    )
+    print("\nOK: the work VPN is on." + (f" It turns itself off after {minutes} minutes." if minutes else ""))
+    print("Turn it off with: vpn-vedur off")
+    return 0
+
+
+def main() -> int:
+    command = " ".join(sys.argv[1:]) or "on"
+    if command not in ("on", "test", "status", "off"):
+        print(__doc__)
+        return 0 if command in ("-h", "--help", "help") else 2
+    if command == "status":
+        return status()
+    if not os.access(HELPER, os.X_OK):
+        print('The work VPN is not set up on this machine (Ansible role "work").')
+        return 1
+    try:
+        if command == "off":
+            subprocess.run(["sudo", HELPER, "stop"], check=True)
+            print("The work VPN is off.")
+            return 0
+        return turn_on("10" if command == "test" else "")
+    except Stop as why:
+        print(f"\nNO: {why}")
+    except subprocess.CalledProcessError as why:
+        print(f"\nNO: {why.cmd[0]} failed.")
+    except urllib.error.URLError as why:
+        print(f"\nNO: the gateway cannot be reached: {why}")
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

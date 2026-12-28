@@ -3,7 +3,7 @@
 #   start:   sudo bash setup-sudo.sh
 #   end now: sudo bash setup-sudo.sh off
 set -euo pipefail
-END="2026-12-28 22:00:00"
+END="2027-01-01 00:00:00"
 RULE=/etc/sudoers.d/90-setup-nopasswd
 UNIT=/etc/systemd/system/setup-nopasswd-off
 
@@ -40,8 +40,11 @@ Persistent=true
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
-systemctl enable --now setup-nopasswd-off.timer
-systemctl is-active --quiet setup-nopasswd-off.timer
+systemctl enable setup-nopasswd-off.timer
+# restart, not start: a timer that has already fired once stays active and would not be wound up again.
+systemctl restart setup-nopasswd-off.timer
+[ -n "$(systemctl show -P NextElapseUSecRealtime setup-nopasswd-off.timer)" ] ||
+  { echo "the switch-off is not scheduled: rule NOT added"; exit 1; }
 
 # 2. The rule, checked before it is put in place.
 tmp=$(mktemp)

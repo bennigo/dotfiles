@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+HOST={{ work_vpn_host | quote }}
+ROUTES={{ work_vpn_routes | quote }}
+DOMAINS={{ work_vpn_domains | quote }}
+EXTRA=
+[ ! -r /etc/work-vpn/local ] || . /etc/work-vpn/local

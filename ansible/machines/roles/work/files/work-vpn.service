@@ -1,0 +1,16 @@
+[Unit]
+Description=Work VPN, turned on by vpn-vedur after a login
+After=network-online.target
+
+[Service]
+# Never starts by itself: every session needs a login with the phone, and the gateway ends it after 24 hours.
+Type=exec
+Restart=no
+EnvironmentFile=/run/work-vpn/env
+StandardInput=file:/run/work-vpn/key
+ExecStart=/usr/sbin/openconnect --protocol=anyconnect --non-inter --cookie-on-stdin --interface=workvpn \
+    --script=/usr/local/libexec/work-vpn-net --os=linux-64 "--useragent=AnyConnect Linux_64 4.10.08029" \
+    --disable-ipv6 --reconnect-timeout=300 --resolve=${HOST}:${ADDRESS} $EXTRA https://${HOST}/
+# SIGINT makes openconnect log off properly.
+KillSignal=SIGINT
+TimeoutStopSec=15

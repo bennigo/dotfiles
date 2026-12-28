@@ -1,7 +1,40 @@
 # What vpn-vedur and mount-ananas need. Nothing connects by itself. "false" removes nothing.
-- name: Install the VPN and network drive programs
-  ansible.builtin.apt:
-    name: [openconnect, expect, cifs-utils, keyutils]
-    install_recommends: false
-  become: true
+- name: Set up
   when: modules.work
+  become: true
+  block:
+    - name: Install the VPN and network drive programs
+      ansible.builtin.apt:
+        name: [openconnect, cifs-utils, keyutils]
+        install_recommends: false
+
+    - name: Folder for the VPN settings
+      ansible.builtin.file:
+        path: /etc/work-vpn
+        state: directory
+        mode: "0755"
+
+    - name: VPN settings
+      ansible.builtin.template:
+        src: conf
+        dest: /etc/work-vpn/conf
+        mode: "0644"
+
+    # Copied, not linked: root runs these, so only root may change them.
+    - name: VPN programs
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: work-vpn, dest: /usr/local/sbin/work-vpn, mode: "0755" }
+        - { src: work-vpn-net, dest: /usr/local/libexec/work-vpn-net, mode: "0755" }
+        - { src: work-vpn.service, dest: /etc/systemd/system/work-vpn.service, mode: "0644" }
+      register: work_vpn_files
+
+    - name: Let systemd read them
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: work_vpn_files is changed and not ansible_check_mode

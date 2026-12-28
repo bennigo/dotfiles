@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Turns the work VPN on and off. Run as root by vpn-vedur, which does the login first.
+#   work-vpn start [MINUTES]   the session key comes on stdin; with MINUTES it turns itself off again
+#   work-vpn stop
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+run=/run/work-vpn dev=workvpn unit=work-vpn.service
+
+die() { echo "work-vpn: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "needs root"
+
+case ${1:-} in
+start)
+    minutes=${2:-}
+    [[ -z $minutes || $minutes =~ ^[1-9][0-9]{0,2}$ ]] || die "minutes: a number"
+    ! systemctl is-active -q $unit || die "already on"
+    HOST='' EXTRA=''
+    . /etc/work-vpn/conf
+    IFS= read -r key || true
+    [ -n "$key" ] || die "no session key"
+    # While the VPN is on, work's name server gives another address for the gateway. So it is looked up now and kept.
+    ip=$(getent ahostsv4 "$HOST" | awk '{print $1; exit}')
+    [ -n "$ip" ] || die "no address for $HOST"
+    [[ $ip != 10.* ]] || die "$HOST has an inside address ($ip): is another VPN on?"
+    install -d -m 700 $run
+    rm -f $run/state
+    trap 'rm -f $run/key' EXIT
+    (umask 077; printf '%s\n' "$key" >$run/key; printf 'HOST=%s\nADDRESS=%s\nEXTRA=%s\n' "$HOST" "$ip" "$EXTRA" >$run/env)
+    unset key
+    systemctl stop work-vpn-off.timer 2>/dev/null || true
+    systemctl reset-failed $unit work-vpn-off.service 2>/dev/null || true
+    since=$(date '+%F %T')
+    systemctl start $unit || die "could not start"
+    [ -z "$minutes" ] || systemd-run -q --unit=work-vpn-off --on-active="${minutes}min" --timer-property=AccuracySec=1s systemctl stop $unit
+    for _ in $(seq 60); do
+        [ ! -s $run/state ] || break
+        systemctl is-active -q $unit || break
+        sleep 0.5
+    done
+    problem=
+    if [ ! -s $run/state ]; then problem="did not connect"
+    elif ! grep -qx ok $run/state; then problem="the network could not be set up"
+    elif ip -4 route get "$ip" | grep -qw $dev; then problem="the way to the gateway goes into the VPN itself"
+    elif ip -4 route show default | grep -qw $dev; then problem="it took over the internet connection"
+    fi
+    if [ -n "$problem" ]; then
+        systemctl stop $unit work-vpn-off.timer 2>/dev/null || true
+        journalctl -u $unit --since "$since" -o cat --no-pager | tail -15 >&2
+        die "$problem. Turned off again."
+    fi
+    ;;
+stop)
+    systemctl stop $unit work-vpn-off.timer 2>/dev/null || true
+    ! ip link show $dev >/dev/null 2>&1 || die "$dev is still there"
+    ;;
+*) die "start [MINUTES] | stop" ;;
+esac
