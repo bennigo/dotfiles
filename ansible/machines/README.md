@@ -32,7 +32,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `mail` | neomutt, mbsync, msmtp, notmuch. Accounts come after the passwords |
 | `work` | what `vpn-vedur` and `mount-ananas` need. Nothing connects by itself |
 | `backup` | **parked, used by no machine yet.** `backup-home`: encrypted backups with `restic`, alerts, and a restore test. `backup-home` without arguments explains it. Tests: `tests/test_backup_home.py`. Still to write: its timers |
-| `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else |
+| `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else. `store-sync` syncs the password stores and the dotfiles every 15 minutes. With `jobs_dotfiles_pull_only: true` the machine only fetches the dotfiles. Tests: `tests/test_store_sync.py` |
 
 **`access` can lock you out**, so a normal run only compares and stops if something differs, also if a firewall rule is there
 that is not described. To change it: `-e only=access`, then log in from another terminal and run `sudo access-undo keep`

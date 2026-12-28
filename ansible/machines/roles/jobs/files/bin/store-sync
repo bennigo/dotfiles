@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Sync the password stores and the dotfiles. Tells the phone when it has failed for an hour, and when it works again.
+# Password names are never in the message. Details: journalctl --user -u store-sync
+set -euo pipefail
+url=${STORE_SYNC_URL:-http://localhost:2586/$(uname -n)}
+state=${STATE_DIRECTORY:-$HOME/.local/state/store-sync}/state
+now=${STORE_SYNC_NOW:-$(date +%s)}
+wait=3600
+
+send() { # title, priority, text
+    curl -fsS -m 10 -o /dev/null -H "Title: $1" -H "Priority: $2" -H "Tags: key" -d "$3" "$url"
+}
+save() { printf '%s %s\n' "$since" "$sent" >"$state.new" && mv "$state.new" "$state"; }
+
+mkdir -p "$(dirname "$state")"
+since=0 sent=0 # since: failing since when, 0 = works. sent: 1 = already reported
+[ ! -s "$state" ] || read -r since sent <"$state"
+
+failed=()
+timeout 100 dotfiles-sync --pass-only || failed+=("password stores")
+timeout 100 dotfiles-sync --dotfiles-only || failed+=("dotfiles")
+
+if [ ${#failed[@]} -gt 0 ]; then
+    [ "$since" != 0 ] || { since=$now; save; }
+    if [ "$sent" = 0 ] && [ $((now - since)) -ge $wait ]; then
+        send "$(uname -n): sync does not work" high \
+            "$(IFS=,; echo "${failed[*]}") not synced since $(date -d "@$since" '+%d %b %H:%M'). See: journalctl --user -u store-sync"
+        sent=1
+        save
+    fi
+    exit 1
+fi
+[ "$sent" = 0 ] || send "$(uname -n): sync works again" default "Password stores and dotfiles are up to date."
+since=0 sent=0
+save

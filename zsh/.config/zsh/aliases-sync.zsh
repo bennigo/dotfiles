@@ -16,7 +16,7 @@ alias sync-dry='dotfiles-sync --dry-run'
 alias sync-preview='dotfiles-sync --dry-run'
 
 # Quick password store operations
-alias pass-sync='cd ~/.password-store && git pull --rebase && git push'
+alias pass-sync='dotfiles-sync --pass-only'
 alias pass-status='cd ~/.password-store && git status'
 alias pass-log='cd ~/.password-store && git log --oneline -10'
 

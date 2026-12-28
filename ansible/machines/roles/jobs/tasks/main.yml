@@ -26,6 +26,14 @@
   loop: "{{ job_owner.keys() | product(['service', 'timer']) }}"
   register: jobs_files
 
+# Read by dotfiles-sync: such a machine fetches the dotfiles but never commits or pushes them.
+- name: Say whether this machine only follows the dotfiles
+  community.general.git_config:
+    repo: "{{ ansible_facts.user_dir }}/.dotfiles"
+    scope: local
+    name: dotfiles.pullonly
+    value: "{{ jobs_dotfiles_pull_only | string | lower }}"
+
 - name: Turn each timer on at its owner, off elsewhere
   ansible.builtin.systemd_service:
     name: "{{ item.key }}.timer"

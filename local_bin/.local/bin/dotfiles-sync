@@ -216,6 +216,10 @@ generate_pass_commit_message() {
 # Sync one password store: the open one, or the folder given
 sync_password_store() {
     local PASSWORD_STORE_DIR="${1:-$PASSWORD_STORE_DIR}"
+    if [[ -L "$PASSWORD_STORE_DIR" && ! -d "$PASSWORD_STORE_DIR" ]]; then
+        log_info "$PASSWORD_STORE_DIR is on a volume that is closed - skipping"
+        return 0
+    fi
     if [[ ! -d "$PASSWORD_STORE_DIR" ]]; then
         log_warning "Password store directory not found: $PASSWORD_STORE_DIR"
         return 0
@@ -227,7 +231,8 @@ sync_password_store() {
     fi
 
     log_info "Checking password-store for changes..."
-    cd "$PASSWORD_STORE_DIR"
+    # errexit is off in here (called with ||), and the volume can close at any time
+    cd "$PASSWORD_STORE_DIR" || return 1
 
     # Pull latest changes first
     log_info "Pulling latest password-store changes..."
@@ -242,7 +247,10 @@ sync_password_store() {
     if [[ -n "$paused" ]]; then
         log_error "password-store has a paused git operation ($paused) - skipping sync"
         return 1
-    elif ! git pull --no-rebase; then
+    elif ! git pull --no-rebase --no-edit; then
+        # The same password changed on two machines: go back to this machine's version, so `pass` keeps
+        # working here. Left half merged, every later sync would be skipped and `pass` could not commit.
+        [[ ! -e .git/MERGE_HEAD ]] || git merge --abort || true
         log_error "password-store merge failed (resolve manually) - skipping commit/push"
         return 1
     fi
@@ -474,7 +482,17 @@ sync_dotfiles() {
     fi
 
     log_info "Checking main dotfiles for changes..."
-    cd "$DOTFILES_DIR"
+    cd "$DOTFILES_DIR" || return 1
+
+    # A machine that only follows (set by ansible/machines, role jobs): fetch, never add, commit or push.
+    if [[ "$(git config --local --type=bool dotfiles.pullonly || true)" == true ]]; then
+        if git pull --ff-only; then
+            log_success "Dotfiles fetched (this machine only follows)"
+            return 0
+        fi
+        log_error "Could not fetch dotfiles: local changes or commits in the way, or no network"
+        return 1
+    fi
 
     # Check if there are any changes (including submodule changes)
     if git diff --quiet && git diff --cached --quiet; then
@@ -807,7 +825,7 @@ main() {
         else
             sync_password_store || exit_code=$?
             # The locked store (passl), on machines that have it
-            if [[ -d "$PASSWORD_STORE_LOCKED_DIR" ]]; then
+            if [[ -d "$PASSWORD_STORE_LOCKED_DIR" || -L "$PASSWORD_STORE_LOCKED_DIR" ]]; then
                 sync_password_store "$PASSWORD_STORE_LOCKED_DIR" || exit_code=$?
             fi
         fi

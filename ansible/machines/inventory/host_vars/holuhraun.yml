@@ -26,3 +26,6 @@ access_wired: enp0s31f6
 power_stay_awake: true
 power_battery_start: 75
 power_battery_stop: 80
+
+# eldey writes the dotfiles for now. true = fetch them only.
+jobs_dotfiles_pull_only: true
