@@ -12,6 +12,7 @@ User name and password come from pass (accounts/bgo). They go into Microsoft's o
 window, and never onto a command line or into a file. You approve the login on the phone. The session key goes
 straight to /usr/local/sbin/work-vpn (Ansible role "work"), which sudo allows without a password and which opens only the roads to work."""
 
+import email.utils
 import html
 import http.cookiejar
 import json
@@ -322,6 +323,7 @@ class Session:
         self.start = self.end = 0.0
         self.expires = 0.0
         self.gateway = ""
+        self.fast = False  # DTLS, the UDP channel. Without it the VPN works, but slower.
         self.trouble: float | None = None  # when the connection was lost, if it has not come back
         self.dropouts: list[tuple[float, float]] = []  # lost, back
         self.how = "the connection was lost"
@@ -336,10 +338,10 @@ class Session:
         elif found := re.match(r"Connected to ([\d.]+):", text):
             self.gateway = found[1]
         elif text.startswith("Session authentication will expire at "):
-            try:
-                self.expires = time.mktime(time.strptime(text.split(" at ", 1)[1].strip(), "%a %b %d %H:%M:%S %Y"))
-            except ValueError:
-                pass
+            date = email.utils.parsedate_tz(text.split(" at ", 1)[1].strip())
+            self.expires = email.utils.mktime_tz(date) if date else 0.0
+        elif "DTLS" in text:
+            self.fast = "Established DTLS" in text or "DTLS connected" in text
         elif text.startswith("User cancelled"):
             self.how = "turned off here"
         elif self.TROUBLE.search(text):
@@ -433,7 +435,7 @@ def status() -> int:
     if last.trouble:
         print(f"Quality    LOST since {clock(last.trouble)}, trying to reconnect")
     else:
-        print(f"Quality    {verdict(work, line)}")
+        print(f"Quality    {verdict(work, line)}{'' if last.fast else ', but only the slow channel'}")
     for name, result in (("To work", work), ("Internet", line)):
         if result:
             print(f"{name:<11}{result[1]:.0f} ms, varies {result[2]:.0f} ms, {result[0]} of 10 lost")

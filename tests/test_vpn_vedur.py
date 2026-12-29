@@ -155,6 +155,18 @@ def test_log_dropouts(vpn):
     assert [(b - a) for a, b in second.dropouts] == [31] and second.trouble is None and second.gateway == "192.0.2.1"
 
 
+def test_log_fast_channel_and_end_time(vpn):
+    dtls = (2, "Established DTLS connection (using GnuTLS).")
+    assert vpn.sessions(log(*ON_LINES, dtls))[0].fast
+    slow = vpn.sessions(log(*ON_LINES, dtls, (90, "DTLS Dead Peer Detection detected dead peer!")))[0]
+    assert (slow.fast, slow.trouble) == (False, None)
+    assert vpn.sessions(log(*ON_LINES, dtls, (90, "DTLS Dead Peer Detection detected dead peer!"), (95, dtls[1])))[0].fast
+    assert not vpn.sessions(log(*ON_LINES, (2, "Configured as 10.0.0.1, with SSL connected and DTLS disabled")))[0].fast
+    for text in ("Wed, 30 Dec 2026 00:54:51 GMT", "Wed Dec 30 00:54:51 2026"):  # openconnect 9.21 and 9.12
+        assert vpn.sessions(log((0, "Session authentication will expire at " + text)))[0].expires == 1798592091
+    assert vpn.sessions(log((0, "Session authentication will expire at some day")))[0].expires == 0
+
+
 def test_log_still_lost_and_ended_by_work(vpn):
     assert vpn.sessions(log(*ON_LINES, (100, "sleep 10s, remaining timeout 290s")))[0].trouble == 1_000_100
     assert vpn.sessions(log(*ON_LINES, (9, "Received server disconnect: b0 'Session terminated'")))[0].how == "work ended it"
