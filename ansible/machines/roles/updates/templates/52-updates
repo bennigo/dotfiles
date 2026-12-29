@@ -1,0 +1,8 @@
+// Added to Ubuntu's own list, which only has security updates. The restart is left to the owner.
+Unattended-Upgrade::Allowed-Origins { "${distro_id}:${distro_codename}-updates"; };
+Unattended-Upgrade::Origins-Pattern {
+{% for origin in updates_origins %}
+    "origin={{ origin }}";
+{% endfor %}
+};
+Unattended-Upgrade::Automatic-Reboot "false";

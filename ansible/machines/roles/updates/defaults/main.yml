@@ -1,0 +1,2 @@
+# Program sources outside Ubuntu that may update by themselves. Values: "origin" from "apt-cache policy" (o=).
+updates_origins: [Google LLC, Tailscale]

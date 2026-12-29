@@ -1,0 +1,23 @@
+# Ubuntu's own security updates go on.
+- name: Look for the Flatpak timer
+  ansible.builtin.stat:
+    path: /etc/systemd/system/flatpak-update.timer
+  register: updates_timer
+
+- name: Turn it off
+  ansible.builtin.systemd_service:
+    name: flatpak-update.timer
+    enabled: false
+    state: stopped
+  become: true
+  when: updates_timer.stat.exists
+
+- name: Remove the settings
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/apt.conf.d/52-updates
+    - /etc/systemd/system/flatpak-update.timer
+    - /etc/systemd/system/flatpak-update.service
+  become: true

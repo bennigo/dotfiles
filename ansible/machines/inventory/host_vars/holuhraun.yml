@@ -2,6 +2,7 @@
 # true = set up, false = turn off and remove its settings, not listed = leave alone.
 modules:
   core: true
+  updates: true
   hardware: true
   power: true
   notify: true

@@ -1,0 +1,8 @@
+[Unit]
+Description=Tell the phone about failed updates and a needed restart
+
+[Service]
+Type=oneshot
+StateDirectory=update-watch
+TimeoutStartSec=5min
+ExecStart=%h/.local/bin/update-watch

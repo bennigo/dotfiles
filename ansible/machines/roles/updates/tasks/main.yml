@@ -1,0 +1,4 @@
+# Keep installed programs up to date without anyone logged in. It never restarts the machine.
+# The messages to the phone come from the job update-watch.
+- name: Set up or turn off
+  ansible.builtin.include_tasks: "{{ 'on' if modules.updates else 'off' }}.yml"

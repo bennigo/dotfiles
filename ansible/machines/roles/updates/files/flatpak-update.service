@@ -1,0 +1,10 @@
+[Unit]
+Description=Update Flatpak programs
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=2h
+Nice=10
+ExecStart=/usr/bin/flatpak update --system --noninteractive --assumeyes

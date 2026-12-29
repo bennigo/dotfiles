@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Tell the phone when updates fail or get stuck, or when the machine needs a restart.
+
+Only reads. Says each thing once, and again every 7 days while it lasts. Quiet when all is well.
+"update-watch --print" shows what it sees, without sending or remembering anything.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+DAY = 86400
+ROOT = Path(os.environ.get("UPDATE_WATCH_ROOT", "/"))
+NOW = int(os.environ.get("UPDATE_WATCH_NOW", time.time()))
+NAME = os.uname().nodename
+URL = os.environ.get("UPDATE_WATCH_URL", f"http://localhost:2586/{NAME}")
+STATE = Path(os.environ.get("STATE_DIRECTORY", Path.home() / ".local/state/update-watch")) / "state.json"
+AGAIN = 7 * DAY
+STUCK = 7 * DAY  # updates wait at most a day for the next nightly run
+
+
+def run(*cmd: str) -> str:
+    env = {**os.environ, "LC_ALL": "C"}
+    return subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=120, env=env).stdout
+
+
+def age(path: str) -> float:
+    """Days since the file changed. A missing file counts as very old."""
+    try:
+        return (NOW - (ROOT / path).stat().st_mtime) / DAY
+    except FileNotFoundError:
+        return 999
+
+
+def errors_since(checked: int) -> list[str]:
+    log = ROOT / "var/log/unattended-upgrades/unattended-upgrades.log"
+    since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(checked))
+    lines = log.read_text(errors="replace").splitlines() if log.exists() else []
+    return [m[2] for x in lines if (m := re.match(r"(\S+ \S+) ERROR (.*)", x)) and m[1] > since]
+
+
+def look(checked: int) -> dict[str, str]:
+    found = {}
+    if (ROOT / "run/reboot-required").exists():
+        found["restart"] = (
+            "Restart needed before all updates are in use. Afterwards: locked-volume open, and use pass once."
+        )
+    if errors := errors_since(checked):
+        found["failed"] = "Updating failed: " + errors[-1][:200]
+    if age("var/lib/apt/periodic/update-success-stamp") > 3:
+        found["old-list"] = "No new list of updates for 3 days."
+    if age("var/lib/apt/periodic/upgrade-stamp") > 3:
+        found["not-run"] = "Automatic updates have not run for 3 days."
+    for unit in ("apt-daily.service", "apt-daily-upgrade.service", "flatpak-update.service"):
+        if run("systemctl", "show", "-P", "Result", unit).strip() != "success":
+            found[unit] = f"{unit} failed. See: journalctl -u {unit}"
+    # Leaves out what Ubuntu holds back for a few days on purpose ("phasing").
+    waiting = re.findall(r"^Inst (\S+)", run("apt-get", "-s", "upgrade"), re.MULTILINE)
+    if waiting:
+        found["stuck"] = (
+            f"{len(waiting)} updates do not install by themselves: {', '.join(waiting[:8])}. Try: sudo apt upgrade"
+        )
+    return found
+
+
+def main() -> int:
+    try:
+        state = json.loads(STATE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        state = {"checked": NOW - DAY, "seen": {}}
+    found = look(state["checked"])
+    if "--print" in sys.argv:
+        print("\n".join(found.values()) or "all is well")
+        return 0
+    seen = {k: state["seen"].get(k, {"since": NOW, "sent": 0}) for k in found}
+    due = [k for k, v in seen.items() if NOW - v["sent"] >= AGAIN and (k != "stuck" or NOW - v["since"] >= STUCK)]
+    if due:
+        text = "\n".join(found[k] for k in due)
+        title = f"{NAME}: restart needed" if due == ["restart"] else f"{NAME}: look at the updates"
+        headers = {"Title": title, "Priority": "default", "Tags": "package"}
+        with urllib.request.urlopen(urllib.request.Request(URL, data=text.encode(), headers=headers), timeout=10):
+            pass
+        for k in due:
+            seen[k]["sent"] = NOW
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    new = STATE.with_suffix(".new")
+    new.write_text(json.dumps({"checked": NOW, "seen": seen}))
+    new.replace(STATE)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

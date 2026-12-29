@@ -17,6 +17,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | Module | What it does |
 |---|---|
 | `core` | basic programs, machine name, jobs run without anyone logged in. Cannot be turned off |
+| `updates` | installs Ubuntu's ordinary fixes, Chrome, Tailscale and Flatpak programs every night, besides the security updates that Ubuntu installs anyway. Never restarts the machine. The job `update-watch` tells the phone about failures and a needed restart. Not covered: Pi (`pi update`), `openconnect` 9.21. Tests: `tests/test_update_watch.py` |
 | `hardware` | checks that the TPM chip opens the disk (`roles/hardware/files/setup-tpm.sh` turns it on), turns off services not needed |
 | `power` | stay awake with the lid closed, limit the battery charge |
 | `notify` | alerts to the phone with `ntfy`, through Tailscale only. Any job can send: `curl -d "text" localhost:2586/$(hostname)` |
