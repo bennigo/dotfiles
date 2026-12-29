@@ -56,6 +56,7 @@
       loop:
         - { src: work-vpn, dest: /usr/local/sbin/work-vpn, mode: "0755" }
         - { src: work-vpn-net, dest: /usr/local/libexec/work-vpn-net, mode: "0755" }
+        - { src: work-vpn-drives, dest: /usr/local/libexec/work-vpn-drives, mode: "0755" }
         - { src: work-vpn.service, dest: /etc/systemd/system/work-vpn.service, mode: "0644" }
       register: work_vpn_files
 
@@ -72,3 +73,48 @@
       ansible.builtin.systemd_service:
         daemon_reload: true
       when: work_vpn_files is changed and not ansible_check_mode
+
+    # The list has work names in it, so it is not in this public repository. See "Work drives" in the README.
+    - name: Read this machine's list of network drives
+      ansible.builtin.command: cat /etc/work-vpn/drives
+      register: work_drives
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Network drives, connected only when something opens them
+      when: work_drives.rc == 0
+      block:
+        - name: Install the network drive program
+          ansible.builtin.apt:
+            name: nfs-common
+            install_recommends: false
+
+        - name: See which drives are turned on already
+          ansible.builtin.command: findmnt -rno TARGET -t autofs
+          register: work_drives_on
+          changed_when: false
+          failed_when: false
+          check_mode: false
+
+        # Only the new ones: looking at a folder that is turned on would connect it.
+        - name: Folders for the drives
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            mode: "0755"
+          loop: "{{ work_drives.stdout_lines | select('match', '[^#]') | map('split') | map(attribute=1) | difference(work_drives_on.stdout_lines) }}"
+
+        - name: List them in fstab
+          ansible.builtin.blockinfile:
+            path: /etc/fstab
+            marker: "# {mark} work network drives (Ansible, from /etc/work-vpn/drives)"
+            block: "{{ work_drives.stdout }}"
+            validate: findmnt --verify --tab-file %s
+            backup: true
+          register: work_fstab
+
+        - name: Turn them on
+          ansible.builtin.shell: systemctl daemon-reload && systemctl start remote-fs.target
+          when: work_fstab is changed and not ansible_check_mode
+          changed_when: true

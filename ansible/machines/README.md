@@ -30,7 +30,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `postgres` | PostgreSQL 18, only from the machine itself |
 | `secrets` | the programs for the password stores, `pass` (open) and `passl` (locked). Never the keys or passwords |
 | `mail` | neomutt, mbsync, msmtp, notmuch. Accounts come after the passwords |
-| `work` | what `vpn-vedur` and `mount-ananas` need. Nothing connects by itself |
+| `work` | the work VPN (`vpn-vedur`), what `mount-ananas` needs, and the work network drives. The VPN never starts by itself |
 | `backup` | **parked, used by no machine yet.** `backup-home`: encrypted backups with `restic`, alerts, and a restore test. `backup-home` without arguments explains it. Tests: `tests/test_backup_home.py`. Still to write: its timers |
 | `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else. `store-sync` syncs the password stores and the dotfiles every 15 minutes. With `jobs_dotfiles_pull_only: true` the machine only fetches the dotfiles. Tests: `tests/test_store_sync.py` |
 
@@ -42,3 +42,14 @@ within 15 minutes. Otherwise the earlier settings come back by themselves, also 
 - **A second run must report `changed=0`.**
 - New module: `roles/<name>/`, its name in `module_order` in `site.yml`, a row here.
 - This repository is public: no addresses, no secrets.
+
+## Work drives
+
+The list has work names in it, so it is not here but in `/etc/work-vpn/drives` on each machine (ordinary fstab lines, all under
+`/mnt_data`). To copy it from a machine that has the drives, then run the module `work`:
+
+```bash
+grep -E '^[^#].*[[:space:]]/mnt_data/' /etc/fstab | ssh OTHER 'sudo tee /etc/work-vpn/drives >/dev/null'
+```
+
+A drive connects when something opens it while the VPN is on, and lets go after 10 idle minutes or when the VPN goes off.

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Lets go of the work network drives before the VPN goes off, or right after it was lost. Otherwise programs wait on
+# servers that cannot answer. The drives come back by themselves when they are opened with the VPN on.
+#   work-vpn-drives gently | now
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+while read -r _ where type _; do
+    [[ $where == /mnt_data/* && $type == nfs* ]] || continue
+    {
+        [ "${1:-}" != gently ] || ! timeout -k 1 4 umount -- "$where" 2>/dev/null || exit 0
+        timeout -k 1 4 umount --lazy --no-canonicalize -- "$where" && echo "$where let go while in use or out of reach"
+    } &
+done </proc/mounts
+wait
+exit 0
