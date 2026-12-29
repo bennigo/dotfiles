@@ -4,7 +4,7 @@
   vpn-vedur          log in and turn it on (work ends the session after 24 hours)
   vpn-vedur test     the same, but it turns itself off after 10 minutes
   vpn-vedur status   is it on, how good is the connection, dropouts
-  vpn-vedur speed    measure the download speed
+  vpn-vedur speed    measure the download speed 5 times, 10 seconds in all
   vpn-vedur off      turn it off
   vpn-vedur menu     asks for on, off or status (the Super+c window)
 
@@ -18,6 +18,7 @@ import http.cookiejar
 import json
 import os
 import re
+import readline
 import select
 import shutil
 import signal
@@ -465,7 +466,7 @@ def cisco_status() -> int:
 
 
 def speed() -> int:
-    """Download a public file from the login page of work's Git server for 4 seconds. Also with Cisco's VPN, to compare."""
+    """Download a public file from the login page of work's Git server for 10 seconds. Also with Cisco's VPN, to compare."""
     card = next((c for c in ("workvpn", "cscotun0") if os.path.exists(f"{CARDS}/{c}")), "")
     if not card:
         print("Work VPN: OFF")
@@ -475,26 +476,36 @@ def speed() -> int:
         print("Work's Git server did not answer.")
         return 1
     many = [part for _ in range(500) for part in ("-o", "/dev/null", SPEED_SITE + file[1])]
-    begun, start = time.monotonic(), counters(card)["rx_bytes"]
-    subprocess.run(["timeout", "4", "curl", "-s", *many], check=False)
-    rate = (counters(card)["rx_bytes"] - start) / (time.monotonic() - begun)
+    rates = []
+    print("Speed      ", end="", flush=True)
+    for _ in range(5):
+        begun, start = time.monotonic(), counters(card)["rx_bytes"]
+        subprocess.run(["timeout", "2", "curl", "-s", *many], check=False)
+        rates.append((counters(card)["rx_bytes"] - start) / (time.monotonic() - begun))
+        print(f"{rates[-1] / 1e6:.0f}  ", end="", flush=True)
+    middle = sorted(rates)[2]
     print(
-        f"Speed      {size(rate)}/s down ({rate * 8 / 1e6:.0f} Mbit/s) with {'Cisco' if card == 'cscotun0' else 'vpn-vedur'}"
+        f"MB/s\nMiddle     {size(middle)}/s ({middle * 8 / 1e6:.0f} Mbit/s) with {'Cisco' if card == 'cscotun0' else 'vpn-vedur'}"
     )
     return 0
 
 
 def menu() -> int:
     """The Super+c window. Nothing happens until a word is typed."""
+    words = ("on", "off", "status", "speed")
+    readline.set_completer(lambda typed, n: [*(w + " " for w in words if w.startswith(typed)), None][n])
+    # Arrows and Alt+j/k go through what was typed before, Tab completes.
+    for binding in ("tab: complete", r'"\ek": previous-history', r'"\ej": next-history'):
+        readline.parse_and_bind(binding)
     while True:
-        print(f"\nWork VPN: {state()}   (on / off / status)")
+        print(f"\nWork VPN: {state()}   ({' / '.join(words)})")
         try:
             word = input("> ").strip().lower()
         except KeyboardInterrupt:
             continue
         except EOFError:
             return 0
-        if word in ("on", "off", "status", "speed", "test"):
+        if word in (*words, "test"):
             run(word)
 
 

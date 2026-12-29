@@ -105,7 +105,7 @@ CASES = [("number", "", 0, "42", 1, ON), ("test", "", 0, "after 10 minutes", 1, 
          ("badsudo", "", 1, "sudo failed", 0, V), ("helperfails", "", 1, "sudo failed", 1, ON), ("nohelper", "", 1, "not set up", 0, ""),
          ("off", "", 0, "is off", 0, "-n /bin/true stop\n"), ("status", "", 1, "OFF", 0, ""), ("menu", "\n x\non\noff\n", 0, "the work VPN is on.", 1, ON + "-n /bin/true stop\n"),
          ("ciscooff", "", 1, "off in its window", 0, "-n /bin/true stop\n"), ("ciscomenu", "", 0, "ON with Cisco", 0, ""),
-         ("ciscostatus", "", 0, "down 5.0 MB", 0, ""), ("menubad", "", 0, "(on / off / status)", 0, ""), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
+         ("ciscostatus", "", 0, "down 5.0 MB", 0, ""), ("menubad", "", 0, "(on / off / status / speed)", 0, ""), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
 
 
 @pytest.fixture(scope="module")
@@ -184,3 +184,36 @@ def test_verdict(vpn, work, line, want):
 def test_units(vpn):
     assert [vpn.size(n) for n in (0, 999, 1500, 25_000, 3_000_000, 4.2e9)] == ["0 B", "999 B", "1.5 kB", "25 kB", "3.0 MB", "4.2 GB"]
     assert [vpn.span(n) for n in (5, 60, 3599, 7500)] == ["5 s", "1 min", "59 min", "2 h 5 min"]
+
+
+def test_menu_keys(vpn, tmp_path):
+    """Up, Alt+k, Alt+j and Tab, typed in a real terminal."""
+    import pty, select, time
+    settings = json.dumps({"CARDS": str(tmp_path), "HELPER": "/nowhere"})
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ.update(PATH=f"{BIN}:/usr/bin:/bin", TERM="xterm")
+        os.execv(sys.executable, [sys.executable, "-c", START, SCRIPT, settings, "menu"])
+    seen = b""
+
+    def wait(text, keys):
+        nonlocal seen
+        end = time.monotonic() + 8
+        while text not in seen:
+            assert select.select([fd], [], [], end - time.monotonic())[0], seen
+            seen += os.read(fd, 4096)
+        seen = b""
+        os.write(fd, keys)
+
+    try:
+        wait(b"> ", b"stat\t\r")
+        wait(b"status \r\nWork VPN: OFF\r\n", b"")
+        wait(b"> ", b"speed\r")
+        wait(b"> ", b"\x1b[A\x1b[A\r")  # two up: status
+        wait(b"status \r\nWork VPN: OFF\r\n", b"")
+        wait(b"> ", b"\x1bk\x1bk\x1bj\r")  # up, up, down: status again
+        wait(b"status \r\nWork VPN: OFF\r\n", b"")
+        wait(b"> ", b"\x04")
+        assert os.waitpid(pid, 0)[1] == 0
+    finally:
+        os.close(fd)
