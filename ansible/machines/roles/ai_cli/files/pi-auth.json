@@ -1,0 +1,4 @@
+{
+  "deepseek": { "type": "api_key", "key": "!pass show tokens/deepseek_api_key" },
+  "kimi-coding": { "type": "api_key", "key": "!pass show tokens/kimi_code_api_key" }
+}

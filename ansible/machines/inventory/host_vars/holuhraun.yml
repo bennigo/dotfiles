@@ -17,6 +17,7 @@ modules:
   mail: true
   work: true
   science: true
+  ai_cli: true
   jobs: true
 
 hardware_tpm_unlock: true

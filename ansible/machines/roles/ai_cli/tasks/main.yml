@@ -1,0 +1,94 @@
+# Claude Code and Pi, with the same rules, skills and settings as on the other machine. Logging in is done by hand,
+# once in each program (/login). "false" removes nothing.
+- name: Set up
+  when: modules.ai_cli
+  block:
+    - name: Install Claude Code and Pi
+      ansible.builtin.command: "npm install -g {{ item.package }}@{{ item.version }}"
+      args:
+        creates: "{{ ai_cli_npm }}/bin/{{ item.command }}"
+      environment:
+        NPM_CONFIG_PREFIX: "{{ ai_cli_npm }}"
+      loop: "{{ ai_cli_programs }}"
+      loop_control:
+        label: "{{ item.package }}"
+
+    - name: Link the scripts they use
+      ansible.builtin.file:
+        src: "{{ (ai_cli_repo + '/local_bin/.local/bin/' + item) | relpath(ai_cli_home + '/.local/bin') }}"
+        dest: "{{ ai_cli_home }}/.local/bin/{{ item }}"
+        state: link
+        force: "{{ ansible_check_mode }}"
+      loop: "{{ ai_cli_scripts }}"
+
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ ai_cli_home }}/{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: [.claude, .config/pi, .config/pi/agent]
+
+    # Links to files, not folders: the programs write their own files next to them. The settings are copied (below).
+    - name: Link Pi's rules, extensions and models
+      ansible.builtin.command: >-
+        stow --no-folding -v {{ '-n' if ansible_check_mode else '' }} --ignore='settings\.json'
+        -d {{ ai_cli_repo | quote }} -t {{ ai_cli_home | quote }} pi
+      register: ai_cli_linked
+      changed_when: "'LINK' in ai_cli_linked.stderr"
+      check_mode: false
+
+    # Once only. The programs change these files themselves, and through a link that would change the repository.
+    - name: Pi's settings
+      ansible.builtin.copy:
+        src: "{{ ai_cli_repo }}/pi/.config/pi/agent/settings.json"
+        dest: "{{ ai_cli_home }}/.config/pi/agent/settings.json"
+        mode: "0600"
+        force: false
+
+    - name: Pi's keys, read from the open password store when they are needed
+      ansible.builtin.copy:
+        src: pi-auth.json
+        dest: "{{ ai_cli_home }}/.config/pi/agent/auth.json"
+        mode: "0600"
+        force: false
+
+    - name: Get the private folder
+      ansible.builtin.command: git -C {{ ai_cli_repo | quote }} submodule update --init claude-private
+      register: ai_cli_submodule
+      changed_when: "'checked out' in ai_cli_submodule.stdout"
+      when: not ansible_check_mode
+
+    - name: Claude Code's settings
+      ansible.builtin.copy:
+        src: "{{ ai_cli_repo }}/claude-private/.claude/{{ item }}"
+        dest: "{{ ai_cli_home }}/.claude/{{ item }}"
+        mode: "0600"
+        force: false
+      loop: [settings.json, settings.local.json]
+      when: not ansible_check_mode
+
+    - name: herdr's hook in Claude Code
+      ansible.builtin.command: "{{ ai_cli_home }}/.local/bin/herdr integration install claude"
+      args:
+        creates: "{{ ai_cli_home }}/.claude/hooks/herdr-agent-state.sh"
+
+    # The owner unlocks the private folder, once and by hand. Until then its files are unreadable and are not linked.
+    - name: See whether the private folder is unlocked
+      ansible.builtin.command: git -C {{ ai_cli_repo | quote }}/claude-private config --local --get filter.git-crypt.smudge
+      register: ai_cli_unlocked
+      failed_when: false
+      changed_when: false
+
+    - name: Link the rules and skills
+      ansible.builtin.file:
+        src: "{{ (ai_cli_repo + '/claude-private/.claude/' + item) | relpath(ai_cli_home + '/.claude') }}"
+        dest: "{{ ai_cli_home }}/.claude/{{ item }}"
+        state: link
+        force: "{{ ansible_check_mode }}"
+      loop: "{{ ai_cli_private }}"
+      when: ai_cli_unlocked.rc == 0
+
+    - name: Not done yet
+      ansible.builtin.debug:
+        msg: "The private folder is locked, so rules and skills are not linked. Unlock it, then run this module again."
+      when: ai_cli_unlocked.rc != 0

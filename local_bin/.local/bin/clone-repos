@@ -12,7 +12,7 @@ one() {
     if [ -e "$dir/.git" ]; then echo "there    $path"; return; fi
     if [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then echo "PROBLEM  $path: a folder without git is in the way"; return; fi
     mkdir -p "$(dirname "$dir")"
-    if why=$(git clone -q "$url" "$dir" 2>&1); then echo "cloned   $path"; else echo "PROBLEM  $path: $(tail -n 1 <<<"$why")"; fi
+    if why=$(git clone -q --recurse-submodules "$url" "$dir" 2>&1); then echo "cloned   $path"; else echo "PROBLEM  $path: $(tail -n 1 <<<"$why")"; fi
 }
 export -f one
 result=$(grep -vE '^[[:space:]]*(#|$)' "$list" | xargs -P 4 -L 1 bash -c 'one "$1" "$2"' _ | tee /dev/stderr) 2>&1
