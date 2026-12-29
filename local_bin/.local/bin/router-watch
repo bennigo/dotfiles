@@ -37,8 +37,9 @@ Usage:
 A key without a passphrase should only be able to read. Save the output of
 ``router-script`` on the router as /jffs/router-watch.sh and put this in front of
 the key there:
-    no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty,command="sh /jffs/router-watch.sh"
-Save it again when the script here changes: with such a key the router runs its
+    no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty,command="/bin/sh /jffs/router-watch.sh"
+Write /bin/sh in full: plain ``sh`` on the ASUS router is a tool that writes to
+memory. Save it again when the script here changes: with such a key the router runs its
 own copy, whatever is asked for.
 """
 

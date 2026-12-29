@@ -240,12 +240,12 @@ if __name__ == "__main__":
     unittest.main()
 
 
-LIMITED = 'no-pty,command="sh /jffs/router-watch.sh" ' + KEY
+LIMITED = 'no-pty,command="/bin/sh /jffs/router-watch.sh" ' + KEY
 
 
 def test_key_with_options_keeps_its_fingerprint_and_shows_them() -> None:
     assert rw.key_fingerprints([LIMITED]) == [
-        f'{FP} (no-pty,command="sh /jffs/router-watch.sh")'
+        f'{FP} (no-pty,command="/bin/sh /jffs/router-watch.sh")'
     ]
     changed = rw.diff_list(
         "ssh-keys", "keys", rw.key_fingerprints([LIMITED]), rw.key_fingerprints([KEY])
