@@ -54,9 +54,11 @@
       loop: "{{ ai_cli_scripts }}"
 
     # Links to files, not folders: the programs write their own files next to them. The settings are copied (below).
+    # skillful-install.json only holds a version number that Pi writes itself.
     - name: Link Pi's rules, extensions and models
       ansible.builtin.command: >-
         stow --no-folding -v {{ '-n' if ansible_check_mode else '' }} --ignore='settings\.json'
+        --ignore='skillful-install\.json'
         -d {{ ai_cli_repo | quote }} -t {{ ai_cli_home | quote }} pi
       register: ai_cli_linked
       changed_when: "'LINK' in ai_cli_linked.stderr"
