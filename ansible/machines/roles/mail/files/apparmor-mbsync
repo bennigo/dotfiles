@@ -1,0 +1,19 @@
+# From Ansible (role mail). Ubuntu's rule lets mbsync write only to ~/Mail and start no other program.
+# Added: our mail folder, and "pass" to read the password. Nothing else.
+owner @{HOME}/.local/share/mail/ r,
+owner @{HOME}/.local/share/mail/**/ rw,
+owner @{HOME}/.local/share/mail/**/.mbsyncstate rw,
+owner @{HOME}/.local/share/mail/**/.mbsyncstate.journal rw,
+owner @{HOME}/.local/share/mail/**/.mbsyncstate.lock rwk,
+owner @{HOME}/.local/share/mail/**/.mbsyncstate.new rw,
+owner @{HOME}/.local/share/mail/**/.uidvalidity rwk,
+owner @{HOME}/.local/share/mail/**/cur/* rw,
+owner @{HOME}/.local/share/mail/**/new/* rw,
+owner @{HOME}/.local/share/mail/**/tmp/* rw,
+
+/usr/bin/dash Cx -> passcmd,
+profile passcmd {
+  include <abstractions/base>
+  /usr/bin/dash mr,
+  /usr/bin/pass Ux,
+}

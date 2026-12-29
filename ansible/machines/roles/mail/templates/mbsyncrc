@@ -11,7 +11,7 @@ SyncState *
 IMAPAccount {{ a.folder }}
 Host imap.gmail.com
 User {{ a.address }}
-PassCmd "pass show email/{{ a.address }} | head -n 1"
+PassCmd "/usr/bin/pass show email/{{ a.address }} | { IFS= read -r l; printf %s \"$l\"; }"
 TLSType IMAPS
 
 IMAPStore {{ a.folder }}-far

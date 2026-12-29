@@ -22,6 +22,19 @@
         mode: "0600"
       loop: [mbsyncrc, notmuch-config]
 
+    - name: Let mbsync use our mail folder and the password store
+      ansible.builtin.copy:
+        src: apparmor-mbsync
+        dest: /etc/apparmor.d/local/mbsync
+        mode: "0644"
+      become: true
+      register: mail_apparmor
+
+    - name: Load the changed rule
+      ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/mbsync
+      become: true
+      when: mail_apparmor is changed and not ansible_check_mode
+
     # neomutt writes current-account itself, so that one is not a link.
     - name: Link neomutt's settings
       ansible.builtin.command: >-
