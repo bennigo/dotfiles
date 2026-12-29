@@ -41,7 +41,6 @@ Pi resolves keys from `auth.json` before falling back to environment variables.
 | **Anthropic (Claude Pro/Max)** | OAuth via `/login` | token stored by pi in auth.json |
 | **DeepSeek** | API key | `!pass show tokens/deepseek_api_key` in auth.json |
 | **Kimi Code (subscription)** | API key | `!pass show tokens/kimi_code_api_key` in auth.json (provider `kimi-coding`). Needs `compat.supportsDeveloperRole:false` or Kimi 400s on the `developer` role. |
-| **GitHub Copilot** | OAuth via `/login` | token stored by pi in auth.json |
 | **OpenAI Codex (ChatGPT Team/Business seat)** | OAuth via `/login openai-codex` | token stored by pi in auth.json (provider `openai-codex`) — see note below |
 | Anthropic API | API key | `ANTHROPIC_API_KEY` (env or auth.json) |
 | OpenAI | API key | `OPENAI_API_KEY` |
@@ -88,7 +87,7 @@ click directly into the field to focus it.
   all of them. The failure mode is a server-side 4xx on the request, not a registry miss — so a
   successful model switch proves nothing. Verify with a one-line prompt.
 - `openai-codex` counts as a **subscription** provider in `model-tiers.ts`, so a seat 402/429
-  trips the same automatic DeepSeek-Flash fallback as Copilot and Kimi.
+  trips the same automatic DeepSeek-Flash fallback as Kimi.
 - The seat is **employer-managed** (admins control Codex access and seat type) — check your org's
   policy before using it for non-work tasks.
 
@@ -122,7 +121,9 @@ strings → 401. Shell-command keys in `auth.json` are independent of the proces
 environment and work from any launch context.
 
 New machine: `ansible/machines` (role `ai_cli`) writes `auth.json` once, with the `!pass` entries only. OpenAI Codex
-and Copilot need `/login` on each machine; until then their models, and the default model, are missing there.
+needs `/login openai-codex` on each machine; until then its models, and the default model, are missing there. Over SSH
+the browser ends on a `localhost:1455` page that does not load: paste that address into Pi. A machine without a graphics
+card hides the Ollama models (`ai_cli_hidden_providers`): its `models.json` is a copy, renewed when `ai_cli` runs.
 
 Pi's key resolution order: `--api-key` flag → `auth.json` → env var → `models.json`.
 
@@ -163,7 +164,7 @@ Ctrl+0                          # Nemotron 3.5 Bolt (Ollama, 32K ctx) — defaul
 Ctrl+8 / Ctrl+9                 # Next / previous local model (extensions/local-models.ts)
 /tier                           # Show the cost-aware tier ladder (see extensions/model-tiers.ts)
 /locals                         # Local models: window, memory, speed and what each is for
-/quota                          # Codex/Kimi/Copilot quota fallback state; /quota restore|clear
+/quota                          # Codex/Kimi quota fallback state; /quota restore|clear
                                 #   (auto-switches to DeepSeek Flash on 402/429)
 /tree                           # Navigate session branch tree
 /export                         # Export session to HTML

@@ -58,11 +58,37 @@
     - name: Link Pi's rules, extensions and models
       ansible.builtin.command: >-
         stow --no-folding -v {{ '-n' if ansible_check_mode else '' }} --ignore='settings\.json'
-        --ignore='skillful-install\.json'
+        --ignore='skillful-install\.json' {{ "--ignore='/models\.json'" if ai_cli_hidden_providers else '' }}
         -d {{ ai_cli_repo | quote }} -t {{ ai_cli_home | quote }} pi
       register: ai_cli_linked
       changed_when: "'LINK' in ai_cli_linked.stderr"
       check_mode: false
+
+    # A machine that hides a provider gets its own copy of the list instead of a link. The link goes first, so that
+    # nothing is ever written through it. Changes to the list arrive when this module runs again.
+    - name: Pi's own list of models
+      when: ai_cli_hidden_providers | length > 0
+      block:
+        - name: See whether the list is a link
+          ansible.builtin.stat:
+            path: "{{ ai_cli_home }}/.config/pi/agent/models.json"
+          register: ai_cli_models
+
+        - name: Remove the link
+          ansible.builtin.file:
+            path: "{{ ai_cli_home }}/.config/pi/agent/models.json"
+            state: absent
+          when: ai_cli_models.stat.islnk | default(false)
+
+        - name: Write the list without the hidden providers
+          ansible.builtin.copy:
+            content: "{{ {'providers': ai_cli_shown} | to_nice_json(indent=2) }}\n"
+            dest: "{{ ai_cli_home }}/.config/pi/agent/models.json"
+            mode: "0600"
+          vars:
+            ai_cli_all: "{{ lookup('file', ai_cli_repo + '/pi/.config/pi/agent/models.json') | from_json }}"
+            ai_cli_shown: >-
+              {{ ai_cli_all.providers | dict2items | rejectattr('key', 'in', ai_cli_hidden_providers) | items2dict }}
 
     # Once only. The programs change these files themselves, and through a link that would change the repository.
     - name: Pi's settings

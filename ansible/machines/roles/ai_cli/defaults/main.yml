@@ -11,3 +11,6 @@ ai_cli_scripts: [claude-effort-nudge.sh, claude-notify, claude-summary-guard, pi
 # From the private folder (claude-private). Not "projects" (memory and conversations: two machines writing the same
 # encrypted files cannot be merged) and not the login: every machine has its own.
 ai_cli_private: [CLAUDE.md, HOME_DIRECTORY_OVERVIEW.md, skills, agents, output-styles]
+
+# Providers in Pi's models.json that this machine cannot use, for example [ollama] without a graphics card.
+ai_cli_hidden_providers: []

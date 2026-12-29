@@ -31,3 +31,6 @@ power_battery_stop: 80
 
 # eldey writes the dotfiles for now. true = fetch them only.
 jobs_dotfiles_pull_only: true
+
+# No graphics card, so no local models in Pi.
+ai_cli_hidden_providers: [ollama]
