@@ -4,3 +4,13 @@ work_vpn_user: "{{ lookup('env', 'USER') }}"
 work_vpn_host: vpn.vedur.is
 work_vpn_routes: 10.0.0.0/8
 work_vpn_domains: vedur.is 10.in-addr.arpa
+
+# openconnect 9.12 in Ubuntu 26.04 measures the packet size wrong against a Cisco gateway. These are Ubuntu's own packages
+# from 26.10. Checked against Ubuntu's signed package list 2026-12-29. apt does not update them on 26.04: look for newer
+# ones now and then. Not used once Ubuntu itself has 9.21 or newer. The library goes first.
+work_vpn_openconnect_version: 9.21-5
+work_vpn_openconnect_packages:
+  - name: libopenconnect5
+    sha256: 3f57c7f2561b3e194e643bf47a9135997891a2cfa6d9deecc7cf8ac8444cc4b2
+  - name: openconnect
+    sha256: 76057b62014b3c6ac354868e6d976de8425d345314e1a0f06c81f9040b977171

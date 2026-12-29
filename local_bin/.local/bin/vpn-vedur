@@ -80,6 +80,7 @@ class Browser:
              "--remote-debugging-pipe", f"--user-data-dir={self.dir}", "--no-first-run", "--disable-extensions",
              "--disable-sync", "--password-store=basic", "--window-size=1200,1000", "about:blank"],
             pass_fds=(r, w), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )  # fmt: skip
         for fd in (to_read, back_write, r, w):
             try:
@@ -143,8 +144,15 @@ class Browser:
         try:
             self.proc.wait(5)
         except subprocess.TimeoutExpired:
-            self.proc.kill()
-            self.proc.wait()
+            pass
+        # Chrome's helpers can outlive it for a moment and write the folder back. So the whole group is stopped first.
+        try:
+            for _ in range(50):
+                os.killpg(self.proc.pid, signal.SIGKILL)
+                time.sleep(0.05)
+        except ProcessLookupError:
+            pass
+        self.proc.wait()
         for _ in range(10):
             shutil.rmtree(self.dir, ignore_errors=True)
             if not os.path.exists(self.dir):
@@ -289,6 +297,14 @@ def is_on() -> bool:
     return os.path.exists(f"{CARDS}/workvpn")
 
 
+def cisco_is_on() -> bool:
+    return os.path.exists(f"{CARDS}/cscotun0")
+
+
+def state() -> str:
+    return "ON" if is_on() else "ON with Cisco" if cisco_is_on() else "OFF"
+
+
 def ask(*command: str) -> str:
     """What a program prints. Empty if it fails."""
     done = subprocess.run(command, check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -399,6 +415,8 @@ def status() -> int:
     past = sessions(log)
     last = past[-1] if past else Session()
     week = sum(len(s.dropouts) for s in past)
+    if cisco_is_on() and not is_on():
+        return cisco_status()
     if not is_on():
         print("Work VPN: OFF")
         if last.start:
@@ -430,6 +448,20 @@ def status() -> int:
     return 0
 
 
+def cisco_status() -> int:
+    """The little that can be seen from outside Cisco's program."""
+    print("Work VPN: ON with Cisco", flush=True)
+    server = re.search(r"\d+\.\d+\.\d+\.\d+", ask("resolvectl", "dns", "cscotun0"))
+    work = ping(server[0] if server else "")
+    print(f"Quality    {verdict(work, None)}")
+    if work:
+        print(f"To work    {work[1]:.0f} ms, varies {work[2]:.0f} ms, {work[0]} of 10 lost")
+    traffic = counters("cscotun0")
+    print(f"Traffic    down {size(traffic['rx_bytes'])}, up {size(traffic['tx_bytes'])}")
+    print("Turn it off in Cisco's own window (Super+Ctrl+c).")
+    return 0
+
+
 def speed() -> int:
     """Download a public file from the login page of work's Git server for 4 seconds. Also with Cisco's VPN, to compare."""
     card = next((c for c in ("workvpn", "cscotun0") if os.path.exists(f"{CARDS}/{c}")), "")
@@ -453,7 +485,7 @@ def speed() -> int:
 def menu() -> int:
     """The Super+c window. Nothing happens until a word is typed."""
     while True:
-        print(f"\nWork VPN: {'ON' if is_on() else 'OFF'}   (on / off / status)")
+        print(f"\nWork VPN: {state()}   (on / off / status)")
         try:
             word = input("> ").strip().lower()
         except KeyboardInterrupt:
@@ -468,8 +500,8 @@ def turn_on(minutes: str) -> int:
     if is_on():
         print("The work VPN is already on.")
         return 0
-    if os.path.exists(f"{CARDS}/cscotun0"):
-        raise Stop("Cisco's own VPN is on. Turn that off first.")
+    if cisco_is_on():
+        raise Stop("Cisco's own VPN is on. Turn that off first (Super+Ctrl+c).")
     # Before the login: a missing sudo rule must not cost an approval on the phone.
     subprocess.run(["sudo", "-n", HELPER, "check"], check=True)
     session = login()
@@ -509,6 +541,8 @@ def run(command: str) -> int:
     try:
         if command == "off":
             subprocess.run(["sudo", "-n", HELPER, "stop"], check=True)
+            if cisco_is_on():
+                raise Stop("Cisco's own VPN is on. Turn that off in its window (Super+Ctrl+c).")
             print("The work VPN is off.")
             return 0
         return turn_on("10" if command == "test" else "")

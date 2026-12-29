@@ -12,11 +12,11 @@ path, settings = sys.argv[1], json.loads(sys.argv[2])
 loader = importlib.machinery.SourceFileLoader("v", path)
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("v", loader)); sys.dont_write_bytecode = True
 loader.exec_module(m); vars(m).update(settings); sys.argv = ["vpn-vedur", *sys.argv[3:]]; sys.exit(m.main())"""
-ARGS = {"test": ["test"], "off": ["off"], "status": ["status"], "menu": ["menu"], "menubad": ["menu"], "wrongword": ["of"]}
+ARGS = {"test": ["test"], "off": ["off"], "status": ["status"], "menu": ["menu"], "menubad": ["menu"], "ciscooff": ["off"], "ciscomenu": ["menu"], "ciscostatus": ["status"], "wrongword": ["of"]}
 PW = 'made-up "pw" <&é'
 BIN = tempfile.mkdtemp()
 atexit.register(shutil.rmtree, BIN, True)
-FAKES = {"journalctl": "#!/bin/sh\n", "pass": r"""#!/bin/sh
+FAKES = {"resolvectl": "#!/bin/sh\n", "journalctl": "#!/bin/sh\n", "pass": r"""#!/bin/sh
 printf 'made-up "pw" <&é\nemail: a@b.is\n'
 """, "sudo": r"""#!/bin/sh
 # Pretend: writes down what it was asked, runs nothing.
@@ -79,7 +79,10 @@ def run(mode, typed=""):
     here = os.path.dirname(os.path.abspath(__file__)); base = f"http://127.0.0.1:{port}"
     tmp = tempfile.mkdtemp(); os.mkdir(f"{tmp}/net")
     if mode == "already": os.mkdir(f"{tmp}/net/workvpn")
-    if mode == "cisco": os.mkdir(f"{tmp}/net/cscotun0")
+    if mode.startswith("cisco"):
+        os.makedirs(f"{tmp}/net/cscotun0/statistics")
+        for name in ("rx_bytes", "tx_bytes", "rx_errors", "tx_errors", "rx_dropped", "tx_dropped"):
+            with open(f"{tmp}/net/cscotun0/statistics/{name}", "w") as f: f.write("5000000")
     if mode in ("badsudo", "helperfails"): open(f"{tmp}/{mode}", "w").close()
     settings = dict(GATEWAY=base + "/", LOGIN_ORIGIN="http://elsewhere" if mode == "foreign" else base, QUIET=6.0, CARDS=f"{tmp}/net", HELPER="/nowhere" if mode == "nohelper" else "/bin/true")
     env = dict(os.environ, PATH=f"{BIN}:/usr/bin:/bin", FAKE=tmp)
@@ -101,7 +104,8 @@ CASES = [("number", "", 0, "42", 1, ON), ("test", "", 0, "after 10 minutes", 1, 
          ("down", "", 1, "cannot be reached", 0, V), ("already", "", 0, "already on", 0, ""), ("cisco", "", 1, "Cisco", 0, ""),
          ("badsudo", "", 1, "sudo failed", 0, V), ("helperfails", "", 1, "sudo failed", 1, ON), ("nohelper", "", 1, "not set up", 0, ""),
          ("off", "", 0, "is off", 0, "-n /bin/true stop\n"), ("status", "", 1, "OFF", 0, ""), ("menu", "\n x\non\noff\n", 0, "the work VPN is on.", 1, ON + "-n /bin/true stop\n"),
-         ("menubad", "", 0, "(on / off / status)", 0, ""), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
+         ("ciscooff", "", 1, "off in its window", 0, "-n /bin/true stop\n"), ("ciscomenu", "", 0, "ON with Cisco", 0, ""),
+         ("ciscostatus", "", 0, "down 5.0 MB", 0, ""), ("menubad", "", 0, "(on / off / status)", 0, ""), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
 
 
 @pytest.fixture(scope="module")

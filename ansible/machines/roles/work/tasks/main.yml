@@ -8,6 +8,31 @@
         name: [openconnect, cifs-utils, keyutils]
         install_recommends: false
 
+    - name: See which openconnect is installed
+      ansible.builtin.command: dpkg-query -W -f=${Version} openconnect
+      register: work_openconnect
+      changed_when: false
+      check_mode: false
+
+    - name: Newer openconnect
+      when: work_openconnect.stdout is version(work_vpn_openconnect_version, '<', version_type='loose')
+      block:
+        - name: Download it
+          ansible.builtin.get_url:
+            url: "https://launchpad.net/ubuntu/+archive/primary/+files/{{ item.name }}_{{ work_vpn_openconnect_version }}_amd64.deb"
+            dest: "/var/cache/apt/archives/{{ item.name }}_{{ work_vpn_openconnect_version }}_amd64.deb"
+            checksum: "sha256:{{ item.sha256 }}"
+            mode: "0644"
+          loop: "{{ work_vpn_openconnect_packages }}"
+
+        - name: Install it
+          ansible.builtin.apt:
+            deb: "/var/cache/apt/archives/{{ item.name }}_{{ work_vpn_openconnect_version }}_amd64.deb"
+          loop: "{{ work_vpn_openconnect_packages }}"
+          when: not ansible_check_mode
+          environment:
+            NEEDRESTART_MODE: l # only list: a restart would end a VPN session that is on
+
     - name: Folder for the VPN settings
       ansible.builtin.file:
         path: /etc/work-vpn
