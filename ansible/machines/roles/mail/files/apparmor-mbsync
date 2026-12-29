@@ -16,4 +16,6 @@ profile passcmd {
   include <abstractions/base>
   /usr/bin/dash mr,
   /usr/bin/pass Ux,
+  # mbsync's connection to the mail server is of no use to it. "deny" also keeps this out of the log.
+  deny network,
 }
