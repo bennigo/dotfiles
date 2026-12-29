@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Clones the git repositories from a list, each to the same place as on the other machine. Repositories that are there
+# already are left alone, so it can be run again at any time. Never pulls, never pushes.
+#   clone-repos [LIST]     default: ~/notes/bgovault/2.Areas/Dotfiles/git-repos.txt, lines "path-under-home<space>address"
+set -uo pipefail
+list=${1:-$HOME/notes/bgovault/2.Areas/Dotfiles/git-repos.txt}
+[ -r "$list" ] || { echo "clone-repos: no list at $list" >&2; exit 1; }
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" GIT_TERMINAL_PROMPT=0
+
+one() {
+    local path=$1 url=$2 dir=$HOME/$1 why
+    if [ -e "$dir/.git" ]; then echo "there    $path"; return; fi
+    if [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then echo "PROBLEM  $path: a folder without git is in the way"; return; fi
+    mkdir -p "$(dirname "$dir")"
+    if why=$(git clone -q "$url" "$dir" 2>&1); then echo "cloned   $path"; else echo "PROBLEM  $path: $(tail -n 1 <<<"$why")"; fi
+}
+export -f one
+result=$(grep -vE '^[[:space:]]*(#|$)' "$list" | xargs -P 4 -L 1 bash -c 'one "$1" "$2"' _ | tee /dev/stderr) 2>&1
+echo "$(grep -c '^cloned' <<<"$result") cloned, $(grep -c '^there' <<<"$result") there already, $(grep -c '^PROBLEM' <<<"$result") problems"
+! grep -q '^PROBLEM' <<<"$result"
