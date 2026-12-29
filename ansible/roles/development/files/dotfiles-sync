@@ -315,7 +315,8 @@ sync_claude_live_to_repo() {
 
     # Individual files (only if they exist and aren't symlinks back to repo)
     # Use command to bypass any cp alias (-i), and -f to overwrite git-crypt's 600 perms
-    for file in "history.jsonl" ".credentials.json"; do
+    # Not .credentials.json: every machine has its own Claude login, and it stays out of git.
+    for file in "history.jsonl"; do
         if [ -f "$live_dir/$file" ] && [ ! -L "$live_dir/$file" ]; then
             command cp -fp "$live_dir/$file" "$repo_dir/$file"
         fi

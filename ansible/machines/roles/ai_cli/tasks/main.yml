@@ -3,7 +3,14 @@
 - name: Set up
   when: modules.ai_cli
   block:
-    - name: Install Claude Code and Pi
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ ai_cli_home }}/{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: [.claude, .config/pi, .config/pi/agent]
+
+    - name: Install Claude Code
       ansible.builtin.command: "npm install -g {{ item.package }}@{{ item.version }}"
       args:
         creates: "{{ ai_cli_npm }}/bin/{{ item.command }}"
@@ -13,6 +20,31 @@
       loop_control:
         label: "{{ item.package }}"
 
+    # Pi's own installer: every package at a fixed version, and "pi update" keeps it that way. It always takes the
+    # newest Pi. setsid: without a terminal it does not ask anything.
+    - name: See whether Pi is installed
+      ansible.builtin.stat:
+        path: "{{ ai_cli_home }}/.local/bin/pi"
+      register: ai_cli_pi
+
+    - name: Install Pi
+      when: not ai_cli_pi.stat.exists
+      block:
+        - name: Fetch Pi's installer
+          ansible.builtin.get_url:
+            url: https://pi.dev/install.sh
+            dest: "{{ ai_cli_home }}/.cache/pi-install.sh"
+            mode: "0600"
+            force: true
+
+        - name: Run Pi's installer
+          ansible.builtin.command: setsid --wait sh {{ ai_cli_home | quote }}/.cache/pi-install.sh
+          args:
+            creates: "{{ ai_cli_home }}/.local/bin/pi"
+          environment:
+            PATH: "{{ ai_cli_home }}/.local/bin:{{ ansible_facts.env.PATH }}"
+            PI_CODING_AGENT_DIR: "{{ ai_cli_home }}/.config/pi/agent"
+
     - name: Link the scripts they use
       ansible.builtin.file:
         src: "{{ (ai_cli_repo + '/local_bin/.local/bin/' + item) | relpath(ai_cli_home + '/.local/bin') }}"
@@ -20,13 +52,6 @@
         state: link
         force: "{{ ansible_check_mode }}"
       loop: "{{ ai_cli_scripts }}"
-
-    - name: Folders
-      ansible.builtin.file:
-        path: "{{ ai_cli_home }}/{{ item }}"
-        state: directory
-        mode: "0700"
-      loop: [.claude, .config/pi, .config/pi/agent]
 
     # Links to files, not folders: the programs write their own files next to them. The settings are copied (below).
     - name: Link Pi's rules, extensions and models

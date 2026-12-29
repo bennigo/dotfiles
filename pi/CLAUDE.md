@@ -1,8 +1,8 @@
 # Pi Coding Agent Configuration
 
 Minimal, customizable terminal AI coding agent — "primitives, not features" alternative
-to Claude Code / Crush. Installed via npm (`@earendil-works/pi-coding-agent`), config
-deployed via stow.
+to Claude Code / Crush. Installed with Pi's own installer (`~/.config/pi/agent/install/`, link
+in `~/.local/bin/pi`), config deployed via stow.
 
 ## ⛔ Credentials
 
@@ -283,9 +283,9 @@ shell-command format (see [Credential Resolution](#credential-resolution)).
 ## Install / Update
 
 ```bash
-npm install -g @earendil-works/pi-coding-agent       # initial install
-pi update self                                       # update pi itself
-pi update                                            # update installed extensions
+curl -fsSL https://pi.dev/install.sh | sh            # initial install (ansible/machines: role ai_cli)
+pi update                                            # update pi itself
+pi update --extensions                               # update installed extensions
 ```
 
 ## Skills

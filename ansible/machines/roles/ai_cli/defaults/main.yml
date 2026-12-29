@@ -2,10 +2,9 @@ ai_cli_home: "{{ ansible_facts.user_dir }}"
 ai_cli_repo: "{{ (playbook_dir + '/../..') | realpath }}"
 ai_cli_npm: "{{ ai_cli_home }}/.local/share/npm-global"
 
-# Only for the first installation: both programs update themselves after that.
+# Only for the first installation: it updates itself after that. Pi has its own installer (tasks).
 ai_cli_programs:
   - {package: "@anthropic-ai/claude-code", version: 2.1.358, command: claude}
-  - {package: "@earendil-works/pi-coding-agent", version: 1.11.0, command: pi}
 
 ai_cli_scripts: [claude-effort-nudge.sh, claude-notify, claude-summary-guard, pi-local, clone-repos]
 
