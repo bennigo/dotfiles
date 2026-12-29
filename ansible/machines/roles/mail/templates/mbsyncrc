@@ -1,0 +1,29 @@
+# From Ansible (role mail). FETCHES ONLY: nothing done on this machine is ever sent back to the mail server, and nothing
+# is deleted there. Mail deleted on the server is marked as deleted here, but stays.
+Sync Pull
+Create Near
+Remove None
+Expunge None
+CopyArrivalDate yes
+SyncState *
+{% for a in mail_accounts %}
+
+IMAPAccount {{ a.folder }}
+Host imap.gmail.com
+User {{ a.address }}
+PassCmd "pass show email/{{ a.address }} | head -n 1"
+TLSType IMAPS
+
+IMAPStore {{ a.folder }}-far
+Account {{ a.folder }}
+
+MaildirStore {{ a.folder }}-near
+SubFolders Verbatim
+Path {{ mail_folder }}/{{ a.folder }}/
+Inbox {{ mail_folder }}/{{ a.folder }}/INBOX
+
+Channel {{ a.folder }}
+Far :{{ a.folder }}-far:
+Near :{{ a.folder }}-near:
+Patterns * ![Gmail]* "[Gmail]/Sent Mail" "[Gmail]/Starred" "[Gmail]/All Mail"
+{% endfor %}

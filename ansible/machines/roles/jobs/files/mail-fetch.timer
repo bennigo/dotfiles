@@ -1,0 +1,8 @@
+[Unit]
+Description=Fetch new mail every 10 minutes
+
+[Timer]
+OnCalendar=*:03/10
+
+[Install]
+WantedBy=timers.target

@@ -29,7 +29,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `apps` | Chrome, Obsidian, LibreOffice, Zotero, GIMP, Inkscape, Spotify, Termius, Zoom, Syncthing (not started), map tools (QGIS, GMT, QMapShack, Viking), LaTeX, Typst, Mermaid |
 | `postgres` | PostgreSQL 18, only from the machine itself |
 | `secrets` | the programs for the password stores, `pass` (open) and `passl` (locked). Never the keys or passwords |
-| `mail` | neomutt, mbsync, msmtp, notmuch. Accounts come after the passwords |
+| `mail` | neomutt, mbsync, notmuch, msmtp, and the settings for three accounts. This machine only fetches: nothing is sent back or deleted on the server. The job `mail-fetch` runs every 10 minutes and never asks for a passphrase |
 | `work` | the work VPN (`vpn-vedur`), what `mount-ananas` needs, and the work network drives. The VPN never starts by itself |
 | `science` | Miniforge in `~/.miniforge`, pygmt, and the environment `gpslibrary` with the GPS packages straight from their repositories |
 | `ai_cli` | Claude Code and Pi with the shared rules and skills. By hand: `/login` in each, and unlocking `claude-private`. Settings are copied once, memory and conversations stay on each machine |

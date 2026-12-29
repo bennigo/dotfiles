@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Fetch new mail (fetch only, see ~/.mbsyncrc) and index it for searching. Never asks for a passphrase: when the open
+# password store is locked, as after a restart, it tells the phone once and waits. Also tells the phone when fetching
+# has failed for six hours, and when it works again. Details: journalctl --user -u mail-fetch
+set -uo pipefail
+url=${MAIL_FETCH_URL:-http://localhost:2586/$(uname -n)}
+state=${STATE_DIRECTORY:-$HOME/.local/state/mail-fetch}/state
+now=${MAIL_FETCH_NOW:-$(date +%s)}
+wait=21600
+export PASSWORD_STORE_GPG_OPTS="--pinentry-mode error"
+
+send() { # title, priority, text
+    curl -fsS -m 10 -o /dev/null -H "Title: $1" -H "Priority: $2" -H "Tags: email" -d "$3" "$url"
+}
+save() { printf '%s %s\n' "$since" "$sent" >"$state.new" && mv "$state.new" "$state"; }
+
+mkdir -p "$(dirname "$state")"
+since=0 sent=0 # since: failing since when, 0 = works. sent: 1 = already reported
+[ ! -s "$state" ] || read -r since sent <"$state"
+
+exec 9>"$state.lock"
+flock -n 9 || { echo "already running"; exit 0; }
+
+entry=$(awk -F'"' '/^PassCmd/ { split($2, w, " "); print w[3]; exit }' "$HOME/.mbsyncrc")
+problem=
+if ! pass show "$entry" >/dev/null 2>&1; then
+    problem="The password store is locked. Log in and run: pass show $entry >/dev/null"
+    wait=0
+else
+    mbsync -a || problem="Fetching mail does not work. See: journalctl --user -u mail-fetch"
+    notmuch new --quiet || problem=${problem:-"Indexing mail does not work. See: journalctl --user -u mail-fetch"}
+fi
+
+if [ -n "$problem" ]; then
+    echo "$problem"
+    [ "$since" != 0 ] || since=$now
+    if [ "$sent" = 0 ] && [ $((now - since)) -ge $wait ]; then
+        send "$(uname -n): no new mail" default "$problem" && sent=1
+    fi
+    save
+    exit 1
+fi
+[ "$sent" = 0 ] || send "$(uname -n): mail works again" default "New mail is being fetched."
+since=0 sent=0
+save

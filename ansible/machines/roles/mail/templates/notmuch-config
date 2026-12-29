@@ -1,0 +1,13 @@
+[database]
+path={{ mail_folder }}
+[user]
+name={{ mail_name }}
+primary_email={{ mail_accounts[0].address }}
+other_email={{ mail_accounts[1:] | map(attribute='address') | join(';') }}
+[new]
+tags=unread;inbox;
+ignore=.mbsyncstate;.mbsyncstate.journal;.mbsyncstate.new;.mbsyncstate.lock;.uidvalidity
+[search]
+exclude_tags=deleted;spam;
+[maildir]
+synchronize_flags=true

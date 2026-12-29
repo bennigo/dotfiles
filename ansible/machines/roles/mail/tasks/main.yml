@@ -1,8 +1,32 @@
-# Read, fetch, search and send mail. Only the programs: accounts and automatic fetching come after the passwords.
-# "false" removes nothing.
-- name: Install the mail programs
-  ansible.builtin.apt:
-    name: [neomutt, isync, msmtp, notmuch, w3m, lynx]
-    install_recommends: false
-  become: true
+# Fetch, read and search mail. The job "mail-fetch" (role jobs) does the fetching. "false" removes nothing.
+- name: Set up
   when: modules.mail
+  block:
+    - name: Install the mail programs
+      ansible.builtin.apt:
+        name: [neomutt, isync, msmtp, notmuch, w3m, lynx]
+        install_recommends: false
+      become: true
+
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: "{{ [mail_folder, mail_home + '/.cache/neomutt'] + (mail_accounts | map(attribute='folder') | map('regex_replace', '^', mail_folder + '/') | list) }}"
+
+    - name: Settings for fetching and searching
+      ansible.builtin.template:
+        src: "{{ item }}"
+        dest: "{{ mail_home }}/.{{ item }}"
+        mode: "0600"
+      loop: [mbsyncrc, notmuch-config]
+
+    # neomutt writes current-account itself, so that one is not a link.
+    - name: Link neomutt's settings
+      ansible.builtin.command: >-
+        stow --no-folding -v {{ '-n' if ansible_check_mode else '' }} --ignore='current-account'
+        -d {{ mail_repo | quote }} -t {{ mail_home | quote }} neomutt
+      register: mail_linked
+      changed_when: "'LINK' in mail_linked.stderr"
+      check_mode: false

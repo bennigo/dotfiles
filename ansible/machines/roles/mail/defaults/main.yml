@@ -1,0 +1,9 @@
+mail_home: "{{ ansible_facts.user_dir }}"
+mail_repo: "{{ (playbook_dir + '/../..') | realpath }}"
+mail_folder: "{{ mail_home }}/.local/share/mail"
+mail_name: Benedikt Gunnar Ófeigsson
+# The first is the main address. "folder" is where neomutt looks. Passwords: email/<address> in the open password store.
+mail_accounts:
+  - {address: bgovedur@gmail.com, folder: gmail}
+  - {address: benedikt@klifursamband.is, folder: klifur-benedikt}
+  - {address: afreksnefnd@klifursamband.is, folder: klifur-afreksnefnd}
