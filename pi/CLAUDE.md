@@ -121,6 +121,9 @@ environment variables are absent and `auth.json` env-var references resolve to e
 strings → 401. Shell-command keys in `auth.json` are independent of the process
 environment and work from any launch context.
 
+New machine: `ansible/machines` (role `ai_cli`) writes `auth.json` once, with the `!pass` entries only. OpenAI Codex
+and Copilot need `/login` on each machine; until then their models, and the default model, are missing there.
+
 Pi's key resolution order: `--api-key` flag → `auth.json` → env var → `models.json`.
 
 ## Shared Context

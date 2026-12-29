@@ -1,4 +1,9 @@
 {
   "deepseek": { "type": "api_key", "key": "!pass show tokens/deepseek_api_key" },
-  "kimi-coding": { "type": "api_key", "key": "!pass show tokens/kimi_code_api_key" }
+  "kimi-coding": { "type": "api_key", "key": "!pass show tokens/kimi_code_api_key" },
+  "kimi-cn": { "type": "api_key", "key": "!pass show tokens/kimi_api_key" },
+  "openrouter": { "type": "api_key", "key": "!pass show tokens/openrouter_api_key" },
+  "zai": { "type": "api_key", "key": "!pass show tokens/zhipu_api_key" },
+  "zai-coding-cn": { "type": "api_key", "key": "!pass show tokens/zhipu_api_key" },
+  "anthropic": { "type": "api_key", "key": "!pass show tokens/anthropic_api_key" }
 }
