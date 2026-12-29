@@ -3,7 +3,8 @@
 
 Reads the router over SSH (read-only, one call), compares with the last run and
 records what changed. Urgent findings raise a persistent, centred Mako alert
-(app-name ``router-watch``); routine ones wait for the weekly digest.
+(app-name ``router-watch``), or go to the phone if ``ntfy`` is set; routine ones
+wait for the weekly digest.
 
 Urgent:  changed setting, firmware, SSH keys, firewall rules, listening ports,
          accounts, startup scripts or cron, a password login, a web login from
@@ -21,6 +22,8 @@ Config (optional): ~/.config/home-network/router-watch.conf
     user = admin
     lan_prefix = 192.168.50.
     new_device_urgent = false
+    key = ~/.ssh/some_key                  # this key file instead of the SSH agent
+    ntfy = http://localhost:2586/<topic>   # alerts to the phone instead of the screen
 State: ~/.local/state/home-network/watch/ (mode 700).
 
 Usage:
@@ -29,6 +32,14 @@ Usage:
     router-watch events [-n N]
     router-watch devices
     router-watch test-alert
+    router-watch router-script        print what the router is asked to run
+
+A key without a passphrase should only be able to read. Save the output of
+``router-script`` on the router as /jffs/router-watch.sh and put this in front of
+the key there:
+    no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty,command="sh /jffs/router-watch.sh"
+Save it again when the script here changes: with such a key the router runs its
+own copy, whatever is asked for.
 """
 
 from __future__ import annotations
@@ -45,6 +56,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -115,6 +127,8 @@ REQUIRED_SECTIONS = ("settings", "keys", "fw", "listeners", "accounts", "uptime"
 PUBKEY_RE = re.compile(
     r"Pubkey auth succeeded for '[^']*' with \S+ key (\S+) from ([0-9a-fA-F.:]+):\d+\s*$"
 )
+# Options such as command="…" may stand in front of the key type.
+AUTHKEY_RE = re.compile(r"^(?:(.*\S)\s+)?((?:ssh|ecdsa|sk)-\S+)\s+(\S+)")
 WEB_RE = re.compile(r"\[LOGIN\]\[https?\]\[\w+\] (successed|failed) \(([^)]*)\)")
 MAC_RE = re.compile(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")
 
@@ -156,21 +170,21 @@ def parse_settings(lines: list[str]) -> dict[str, str]:
 
 
 def key_fingerprints(lines: list[str]) -> list[str]:
-    """OpenSSH-style SHA256 fingerprints of public key lines."""
+    """OpenSSH-style SHA256 fingerprints of public key lines, each followed by the key's options."""
     out = []
     for line in lines:
-        parts = line.split()
-        if len(parts) < 2:
+        if len(line.split()) < 2:
             continue
+        m = AUTHKEY_RE.match(line)
         try:
-            blob = base64.b64decode(parts[1], validate=True)
+            if not m:
+                raise ValueError("no key type")
+            blob = base64.b64decode(m[3], validate=True)
         except ValueError:
             out.append("unparsable:" + hashlib.sha256(line.encode()).hexdigest()[:16])
             continue
-        out.append(
-            "SHA256:"
-            + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
-        )
+        fp = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+        out.append(f"SHA256:{fp}" + (f" ({m[1]})" if m[1] else ""))
     return sorted(out)
 
 
@@ -283,12 +297,13 @@ def classify_log(
 ) -> list[Event]:
     """Turn new log lines into events. ``lines`` and ``seclog`` hold unseen lines only."""
     events = []
+    known = {k.split(" ", 1)[0] for k in known_keys}  # without the key's options
     counts: Counter[str] = Counter()
     for line in lines:
         m = PUBKEY_RE.search(line)
         if m:
             fp, ip = m.groups()
-            if fp not in known_keys:
+            if fp not in known:
                 events.append(
                     Event(
                         "urgent",
@@ -413,6 +428,8 @@ class Config:
     user: str = "admin"
     lan_prefix: str = "192.168.50."
     new_device_urgent: bool = False
+    key: str = ""
+    ntfy: str = ""
 
 
 def load_config() -> Config:
@@ -427,6 +444,8 @@ def load_config() -> Config:
         lan_prefix=r.get("lan_prefix", d.lan_prefix),
         new_device_urgent=str(r.get("new_device_urgent", "false")).lower()
         in ("1", "true", "yes"),
+        key=os.path.expanduser(r.get("key", d.key)),
+        ntfy=r.get("ntfy", d.ntfy),
     )
 
 
@@ -496,6 +515,8 @@ def fetch(cfg: Config, env: dict[str, str]) -> tuple[int, str, str]:
         "-o",
         "LogLevel=ERROR",
     ]
+    if cfg.key:
+        cmd += ["-i", cfg.key, "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none"]
     cmd += ["-p", cfg.port, f"{cfg.user}@{cfg.host}", REMOTE_SCRIPT]
     try:
         p = subprocess.run(  # noqa: PLW1510
@@ -525,7 +546,28 @@ def local_router_mac(host: str) -> str:
         return ""
 
 
-def notify(title: str, body: str, app: str = APP, urgency: str = "critical") -> bool:
+def notify_phone(url: str, title: str, body: str, urgency: str) -> bool:
+    """Send through ntfy. False if it could not be sent."""
+    priority = "high" if urgency == "critical" else "default"
+    headers = {"Title": title, "Priority": priority, "Tags": "satellite"}
+    try:
+        req = urllib.request.Request(url, data=body.encode(), headers=headers)
+        with urllib.request.urlopen(req, timeout=10):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def notify(
+    cfg: Config, title: str, body: str, app: str = APP, urgency: str = "critical"
+) -> bool:
+    """To the phone if ``ntfy`` is set, otherwise on the screen."""
+    if cfg.ntfy:
+        return notify_phone(cfg.ntfy, title, body, urgency)
+    return notify_screen(title, body, app, urgency)
+
+
+def notify_screen(title: str, body: str, app: str, urgency: str) -> bool:
     """Persistent notification (-t 0 stays until dismissed on this Mako). False if it could not be sent."""
     env = {**os.environ}
     env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
@@ -553,8 +595,8 @@ def notify(title: str, body: str, app: str = APP, urgency: str = "critical") -> 
         return False
 
 
-def alert_pending() -> None:
-    """Send every urgent event not yet shown; they stay pending if no desktop session answers."""
+def alert_pending(cfg: Config) -> None:
+    """Send every urgent event not yet shown; they stay pending if it could not be sent."""
     events = load_events()
     pending = [e for e in events if e["level"] == "urgent" and not e.get("notified")]
     if not pending:
@@ -562,7 +604,7 @@ def alert_pending() -> None:
     lines = [f"• {e['text']}" for e in pending[:8]]
     if len(pending) > 8:
         lines.append(f"… and {len(pending) - 8} more: router-watch events")
-    if notify(f"Router: {len(pending)} change(s) need a look", "\n".join(lines)):
+    if notify(cfg, f"Router: {len(pending)} change(s) need a look", "\n".join(lines)):
         for e in pending:
             e["notified"] = True
         tmp = STATE_DIR / "events.tmp"
@@ -590,7 +632,7 @@ def cmd_check(cfg: Config, accept: bool) -> int:
         write_json(STATE_DIR / "health.json", health)
 
     at_home = bool(state) and local_router_mac(cfg.host) == state.get("router_mac", "-")
-    env = agent_env()
+    env = {**os.environ} if cfg.key else agent_env()
     if env is None:
         if at_home:
             problem(
@@ -609,7 +651,7 @@ def cmd_check(cfg: Config, accept: bool) -> int:
             problem(
                 "denied",
                 "urgent",
-                "router REFUSES this laptop's SSH key (keys changed on the router?)",
+                "router REFUSES this machine's SSH key (keys changed on the router?)",
             )
         elif "verification failed" in err or "IDENTIFICATION HAS CHANGED" in err:
             problem(
@@ -625,7 +667,7 @@ def cmd_check(cfg: Config, accept: bool) -> int:
             )
         else:
             write_json(STATE_DIR / "health.json", health)
-        alert_pending()
+        alert_pending(cfg)
         return 1
     write_json(STATE_DIR / "health.json", {"fails": 0, "flag": ""})
 
@@ -687,11 +729,11 @@ def cmd_check(cfg: Config, accept: bool) -> int:
         print(f"{e.level:8} {e.kind:14} {e.text}")
     if not events:
         print("no change")
-    alert_pending()
+    alert_pending(cfg)
     return 0
 
 
-def cmd_digest(days: int, send: bool) -> int:
+def cmd_digest(cfg: Config, days: int, send: bool) -> int:
     since = (now() - dt.timedelta(days=days)).isoformat()
     events = [e for e in load_events() if e["ts"] >= since]
     urgent = [e for e in events if e["level"] == "urgent"]
@@ -712,12 +754,14 @@ def cmd_digest(days: int, send: bool) -> int:
     text = "\n".join(lines)
     print(text)
     if send:
-        notify(
+        sent = notify(
+            cfg,
             lines[0],
             "\n".join(lines[1:13]) or "nothing to report",
             app="router-watch-digest",
             urgency="normal",
         )
+        return 0 if sent else 1
     return 0
 
 
@@ -751,12 +795,16 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("events").add_argument("-n", type=int, default=30)
     sub.add_parser("devices")
     sub.add_parser("test-alert")
+    sub.add_parser("router-script")
     args = ap.parse_args(argv)
 
+    if args.cmd == "router-script":
+        print(REMOTE_SCRIPT)
+        return 0
     os.umask(0o077)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     if args.cmd == "digest":
-        return cmd_digest(args.days, args.notify)
+        return cmd_digest(load_config(), args.days, args.notify)
     if args.cmd == "events":
         return cmd_events(args.n)
     if args.cmd == "devices":
@@ -765,6 +813,7 @@ def main(argv: list[str] | None = None) -> int:
         return (
             0
             if notify(
+                load_config(),
                 "Router: test alert",
                 "• this is what an urgent router alert looks like\n• click to dismiss",
             )

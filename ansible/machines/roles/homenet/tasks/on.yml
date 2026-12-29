@@ -48,3 +48,24 @@
     fail_msg: "Put MAC=, LAN= and TS= for eldey in /etc/wake-eldey.conf. They are in the vault"
     quiet: true
   when: not ansible_check_mode
+
+- name: Link router-watch
+  ansible.builtin.file:
+    src: ../../.dotfiles/local_bin/.local/bin/router-watch
+    dest: "{{ ansible_facts.user_dir }}/.local/bin/router-watch"
+    state: link
+
+# Address, port, key file and where alerts go. Not in this public repository.
+- name: Read the settings of router-watch
+  ansible.builtin.command: grep -cE '^(host|port|key|ntfy) *=' {{ ansible_facts.user_dir | quote }}/.config/home-network/router-watch.conf
+  register: homenet_watch
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Check: router-watch has its settings"
+  ansible.builtin.assert:
+    that: homenet_watch.stdout | default('0') | int == 4
+    fail_msg: "Put host, port, key and ntfy in ~/.config/home-network/router-watch.conf. See: router-watch --help and its first lines"
+    quiet: true
+  when: not ansible_check_mode

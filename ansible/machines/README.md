@@ -21,7 +21,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `power` | stay awake with the lid closed, limit the battery charge |
 | `notify` | alerts to the phone with `ntfy`, through Tailscale only. Any job can send: `curl -d "text" localhost:2586/$(hostname)` |
 | `access` | SSH with keys only, firewall, cable address, Tailscale. See below |
-| `homenet` | `wake-eldey` |
+| `homenet` | `wake-eldey`, and `router-watch` with alerts to the phone. By hand: its settings, its own SSH key, and on the router the script that key may run (`router-watch router-script`) |
 | `shell` | zsh with the user's setup as login shell, command line tools, `herdr` always running. Links single files, never folders, so programs do not write into this repository |
 | `toolchains` | Python (uv), Node, Go, Rust, R, C compiler. From Ubuntu where possible |
 | `editor` | Neovim, with plugins in the versions from `lazy-lock.json`, language servers and parsers. Needs `shell` and `toolchains` |

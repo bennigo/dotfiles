@@ -10,3 +10,6 @@ job_owner:
   power-watch: holuhraun
   store-sync: holuhraun
   mail-fetch: holuhraun
+  # eldey has no modules: its own two timers must be turned off by hand when these move here.
+  router-watch: eldey
+  router-watch-digest: eldey
