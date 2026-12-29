@@ -34,6 +34,15 @@
         - { src: work-vpn.service, dest: /etc/systemd/system/work-vpn.service, mode: "0644" }
       register: work_vpn_files
 
+    - name: Turn the VPN on and off without the sudo password
+      ansible.builtin.template:
+        src: sudoers
+        dest: /etc/sudoers.d/50-work-vpn
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+
     - name: Let systemd read them
       ansible.builtin.systemd_service:
         daemon_reload: true

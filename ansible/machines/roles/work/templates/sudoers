@@ -1,0 +1,3 @@
+# {{ ansible_managed }}
+# Only the VPN helper, only with these words. Starting still needs a login approved on the phone.
+{{ work_vpn_user }} ALL=(root) NOPASSWD: /usr/local/sbin/work-vpn check, /usr/local/sbin/work-vpn start, /usr/local/sbin/work-vpn start 10, /usr/local/sbin/work-vpn stop

@@ -1,5 +1,6 @@
 # Only these go through the VPN. More can be added on the machine itself in /etc/work-vpn/local (ROUTES="$ROUTES ...").
 # Never a network that holds the gateway's own address.
+work_vpn_user: "{{ lookup('env', 'USER') }}"
 work_vpn_host: vpn.vedur.is
 work_vpn_routes: 10.0.0.0/8
 work_vpn_domains: vedur.is 10.in-addr.arpa

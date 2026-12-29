@@ -2,6 +2,8 @@
 # Turns the work VPN on and off. Run as root by vpn-vedur, which does the login first.
 #   work-vpn start [MINUTES]   the session key comes on stdin; with MINUTES it turns itself off again
 #   work-vpn stop
+#   work-vpn check             does nothing: tells vpn-vedur that sudo allows this program
+# The user may run exactly these through sudo without a password (template "sudoers"), so nothing here may trust its input.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 run=/run/work-vpn dev=workvpn unit=work-vpn.service
@@ -10,6 +12,7 @@ die() { echo "work-vpn: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "needs root"
 
 case ${1:-} in
+check) ;;
 start)
     minutes=${2:-}
     [[ -z $minutes || $minutes =~ ^[1-9][0-9]{0,2}$ ]] || die "minutes: a number"
