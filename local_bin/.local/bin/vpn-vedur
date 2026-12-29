@@ -5,6 +5,7 @@
   vpn-vedur test     the same, but it turns itself off after 10 minutes
   vpn-vedur status   is it on?
   vpn-vedur off      turn it off
+  vpn-vedur toggle   on or off, for the Super+c window: that closes by itself unless something went wrong
 
 User name and password come from pass (accounts/bgo). They go into Microsoft's own login page, in a browser without a
 window, and never onto a command line or into a file. You approve the login on the phone. The session key goes
@@ -314,11 +315,22 @@ def turn_on(minutes: str) -> int:
 
 def main() -> int:
     command = " ".join(sys.argv[1:]) or "on"
-    if command not in ("on", "test", "status", "off"):
+    if command not in ("on", "test", "status", "off", "toggle"):
         print(__doc__)
         return 0 if command in ("-h", "--help", "help") else 2
     if command == "status":
         return status()
+    if command == "toggle":
+        result = run("off" if is_on() else "on")
+        if result == 0:
+            time.sleep(2)
+        elif sys.stdin.isatty():
+            input("\nPress Enter to close.")
+        return result
+    return run(command)
+
+
+def run(command: str) -> int:
     if not os.access(HELPER, os.X_OK):
         print('The work VPN is not set up on this machine (Ansible role "work").')
         return 1

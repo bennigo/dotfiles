@@ -45,7 +45,7 @@ pubip)
     emit "$(sp "$o" "🌍") $(sb "$t" "$pub")" "metric-ip" "Click: copy public IP ($pub)"
     ;;
 vpn)
-    vif=$(ip -o link show up 2>/dev/null|awk -F': ' '{print $2}'|cut -d'@' -f1|grep -iE '^(tun|tap|wg|cscotun)'|head -1)
+    vif=$(ip -o link show up 2>/dev/null|awk -F': ' '{print $2}'|cut -d'@' -f1|grep -iE '^(workvpn|tun|tap|wg|cscotun)'|head -1)
     if [ -n "$vif" ]; then
         vip=$(ip -o -4 addr show dev "$vif" 2>/dev/null|awk '{print $4}'|cut -d/ -f1|head -1)
         emit "$(sp "$g" "🔒") $(sp "$dim" "${vip:---}")" "metric-vpn" "VPN up ($vif) — click: VPN menu"

@@ -1,2 +1,3 @@
 # Travelling laptop. Still set up by ../../bootstrap.yml; modules move here one at a time.
-modules: {}
+modules:
+  work: true

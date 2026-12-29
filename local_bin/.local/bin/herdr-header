@@ -227,7 +227,7 @@ except: print('','')" 2>/dev/null)
     # Detect VPN via interface name (including cscotun for Cisco) or
     # NetworkManager connection type.
     vpn_iface=$(ip -o link show up 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1 \
-                | grep -iE '^(tun|tap|wg|ppp|ipsec|nordlynx|nordvpn|proton|tailscale|cscotun)[0-9a-z]*$' | head -1)
+                | grep -iE '^(workvpn|tun|tap|wg|ppp|ipsec|nordlynx|nordvpn|proton|tailscale|cscotun)[0-9a-z]*$' | head -1)
     vpn_name=""
     if [ -z "$vpn_iface" ]; then
         vpn_line=$(nmcli -t -f TYPE,NAME,DEVICE con show --active 2>/dev/null \

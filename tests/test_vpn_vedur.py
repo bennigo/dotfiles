@@ -12,7 +12,7 @@ path, settings = sys.argv[1], json.loads(sys.argv[2])
 loader = importlib.machinery.SourceFileLoader("v", path)
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("v", loader)); sys.dont_write_bytecode = True
 loader.exec_module(m); vars(m).update(settings); sys.argv = ["vpn-vedur", *sys.argv[3:]]; sys.exit(m.main())"""
-ARGS = {"test": ["test"], "off": ["off"], "status": ["status"], "wrongword": ["of"]}
+ARGS = {"test": ["test"], "off": ["off"], "status": ["status"], "toggle": ["toggle"], "toggleoff": ["toggle"], "togglebad": ["toggle"], "wrongword": ["of"]}
 PW = 'made-up "pw" <&é'
 BIN = tempfile.mkdtemp()
 atexit.register(shutil.rmtree, BIN, True)
@@ -78,9 +78,9 @@ def run(mode, typed=""):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     here = os.path.dirname(os.path.abspath(__file__)); base = f"http://127.0.0.1:{port}"
     tmp = tempfile.mkdtemp(); os.mkdir(f"{tmp}/net")
-    if mode == "already": os.mkdir(f"{tmp}/net/workvpn")
+    if mode in ("already", "toggleoff"): os.mkdir(f"{tmp}/net/workvpn")
     if mode == "cisco": os.mkdir(f"{tmp}/net/cscotun0")
-    if mode in ("badsudo", "helperfails"): open(f"{tmp}/{mode}", "w").close()
+    if mode in ("badsudo", "helperfails", "togglebad"): open(f"{tmp}/{'badsudo' if mode == 'togglebad' else mode}", "w").close()
     settings = dict(GATEWAY=base + "/", LOGIN_ORIGIN="http://elsewhere" if mode == "foreign" else base, QUIET=6.0, CARDS=f"{tmp}/net", HELPER="/nowhere" if mode == "nohelper" else "/bin/true")
     env = dict(os.environ, PATH=f"{BIN}:/usr/bin:/bin", FAKE=tmp)
     if mode == "down": srv.shutdown(); srv.server_close()
@@ -100,7 +100,8 @@ CASES = [("number", "", 0, "42", 1, ON), ("test", "", 0, "after 10 minutes", 1, 
          ("foreign", "", 1, "do not know this page", 0, V), ("unknown", "", 1, "Something new", 0, V), ("noapprove", "", 1, "Stopped", 1, V),
          ("down", "", 1, "cannot be reached", 0, V), ("already", "", 0, "already on", 0, ""), ("cisco", "", 1, "Cisco", 0, ""),
          ("badsudo", "", 1, "sudo failed", 0, V), ("helperfails", "", 1, "sudo failed", 1, ON), ("nohelper", "", 1, "not set up", 0, ""),
-         ("off", "", 0, "is off", 0, "/bin/true stop\n"), ("status", "", 1, "is off", 0, ""), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
+         ("off", "", 0, "is off", 0, "/bin/true stop\n"), ("status", "", 1, "is off", 0, ""), ("toggle", "", 0, "is on", 1, ON), ("toggleoff", "", 0, "is off", 0, "/bin/true stop\n"),
+         ("togglebad", "", 1, "sudo failed", 0, V), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
 
 
 @pytest.fixture(scope="module")
