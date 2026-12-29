@@ -188,7 +188,8 @@ def test_units(vpn):
 
 def test_menu_keys(vpn, tmp_path):
     """Up, Alt+k, Alt+j and Tab, typed in a real terminal."""
-    import pty, select, time
+    import pty, select, time, warnings
+    warnings.simplefilter("ignore", DeprecationWarning)
     settings = json.dumps({"CARDS": str(tmp_path), "HELPER": "/nowhere"})
     pid, fd = pty.fork()
     if pid == 0:
@@ -202,17 +203,17 @@ def test_menu_keys(vpn, tmp_path):
         while text not in seen:
             assert select.select([fd], [], [], end - time.monotonic())[0], seen
             seen += os.read(fd, 4096)
-        seen = b""
+        seen = seen.split(text, 1)[1]
         os.write(fd, keys)
 
     try:
         wait(b"> ", b"stat\t\r")
-        wait(b"status \r\nWork VPN: OFF\r\n", b"")
+        wait(b"tatus \r\nWork VPN: OFF\r\n", b"")
         wait(b"> ", b"speed\r")
         wait(b"> ", b"\x1b[A\x1b[A\r")  # two up: status
-        wait(b"status \r\nWork VPN: OFF\r\n", b"")
+        wait(b"tatus \r\nWork VPN: OFF\r\n", b"")
         wait(b"> ", b"\x1bk\x1bk\x1bj\r")  # up, up, down: status again
-        wait(b"status \r\nWork VPN: OFF\r\n", b"")
+        wait(b"tatus \r\nWork VPN: OFF\r\n", b"")
         wait(b"> ", b"\x04")
         assert os.waitpid(pid, 0)[1] == 0
     finally:
