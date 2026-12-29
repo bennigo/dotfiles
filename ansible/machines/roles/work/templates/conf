@@ -2,7 +2,7 @@
 HOST={{ work_vpn_host | quote }}
 ROUTES={{ work_vpn_routes | quote }}
 DOMAINS={{ work_vpn_domains | quote }}
-# The gateway does not answer openconnect's packet size test, which then picks the smallest size (576). There is no way
-# to skip the test, only the UDP channel (DTLS) it belongs to.
+# openconnect 9.12 measures the packet size wrong against a Cisco gateway and picks the smallest (576). Fixed in newer
+# versions. Until Ubuntu has one: without the UDP channel (DTLS), which is what the test belongs to.
 EXTRA=--no-dtls
 [ ! -r /etc/work-vpn/local ] || . /etc/work-vpn/local

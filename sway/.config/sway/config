@@ -374,7 +374,7 @@ bindcode $mod+108 exec ~/.config/sway/scripts/show-layout.sh --restore
 ## Scratchpad // Show Zathura from scratchpad // 📚 ##
 bindsym $mod+z exec ~/.local/bin/sway-scratch '[app_id="^org.pwmt.zathura$" floating]'
 ## Scratchpad // Show or hide the work VPN terminal // 🛡️ ##
-bindsym $mod+c exec ~/.local/bin/sway-scratch '[app_id="^vpn_vedur$"]' || $term --class vpn_vedur zsh -c 'vpn-vedur status; echo "vpn-vedur | vpn-vedur off | vpn-vedur status     (Super+c hides this window)"; exec zsh'
+bindsym $mod+c exec ~/.local/bin/sway-scratch '[app_id="^vpn_vedur$"]' || $term --class vpn_vedur ~/.local/bin/vpn-vedur menu
 ## Scratchpad // Show Cisco client from scratchpad // 🛡️ ##
 bindsym $mod+Ctrl+c exec ~/.local/bin/sway-scratch '[app_id="com.cisco.secureclient.gui"]'
 ## Notes // Go to Obsidian (workspace 7; again = back) // 🗒️ ##
@@ -678,7 +678,7 @@ for_window [app_id="herdr-cpu"] floating enable, sticky enable, resize set width
 no_focus [app_id="herdr-cpu"]
 for_window [app_id="nmtui"] floating enable, resize set width 900 px height 700 px, move container to workspace current, move position center
 
-for_window [app_id="^vpn_vedur$"] floating enable, resize set width 900 px height 500 px, move scratchpad, scratchpad show, move position center
+for_window [app_id="^vpn_vedur$"] floating enable, resize set width 760 px height 400 px, move scratchpad, scratchpad show, move position center
 for_window [app_id="Cisco Secure Client"] floating enable, sticky enable
 for_window [app_id="org.gnome.Calculator"] floating enable,  sticky enable
 for_window [app_id="imv"] floating enable, resize set width 1800 px height 1100 px, move scratchpad, scratchpad show, move position center

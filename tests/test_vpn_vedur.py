@@ -12,11 +12,11 @@ path, settings = sys.argv[1], json.loads(sys.argv[2])
 loader = importlib.machinery.SourceFileLoader("v", path)
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("v", loader)); sys.dont_write_bytecode = True
 loader.exec_module(m); vars(m).update(settings); sys.argv = ["vpn-vedur", *sys.argv[3:]]; sys.exit(m.main())"""
-ARGS = {"test": ["test"], "off": ["off"], "status": ["status"], "wrongword": ["of"]}
+ARGS = {"test": ["test"], "off": ["off"], "status": ["status"], "menu": ["menu"], "menubad": ["menu"], "wrongword": ["of"]}
 PW = 'made-up "pw" <&é'
 BIN = tempfile.mkdtemp()
 atexit.register(shutil.rmtree, BIN, True)
-FAKES = {"pass": r"""#!/bin/sh
+FAKES = {"journalctl": "#!/bin/sh\n", "pass": r"""#!/bin/sh
 printf 'made-up "pw" <&é\nemail: a@b.is\n'
 """, "sudo": r"""#!/bin/sh
 # Pretend: writes down what it was asked, runs nothing.
@@ -97,10 +97,11 @@ V, ON = "-n /bin/true check\n", "-n /bin/true check\n-n /bin/true start\nkey ok\
 CASES = [("number", "", 0, "42", 1, ON), ("test", "", 0, "after 10 minutes", 1, V + "-n /bin/true start 10\nkey ok\n"),
          ("code", "123 456\n", 0, "OK:", 1, ON), ("code", "000000\n", 1, "Wrong code", 1, V),
          ("badpw", "", 1, "password is incorrect", 1, V), ("samlerror", "", 1, "gateway refused", 1, V), ("nosession", "", 1, "Denied", 1, V),
-         ("foreign", "", 1, "do not know this page", 0, V), ("unknown", "", 1, "Something new", 0, V), ("noapprove", "", 1, "Stopped", 1, V), ("closed", "", 1, "Stopped", 1, V),
+         ("foreign", "", 1, "do not know this page", 0, V), ("unknown", "", 1, "Something new", 0, V), ("noapprove", "", 1, "Stopped", 1, V), ("closed", "", 1, "42", 1, V),
          ("down", "", 1, "cannot be reached", 0, V), ("already", "", 0, "already on", 0, ""), ("cisco", "", 1, "Cisco", 0, ""),
          ("badsudo", "", 1, "sudo failed", 0, V), ("helperfails", "", 1, "sudo failed", 1, ON), ("nohelper", "", 1, "not set up", 0, ""),
-         ("off", "", 0, "is off", 0, "-n /bin/true stop\n"), ("status", "", 1, "is off", 0, ""), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
+         ("off", "", 0, "is off", 0, "-n /bin/true stop\n"), ("status", "", 1, "OFF", 0, ""), ("menu", "\n x\non\noff\n", 0, "the work VPN is on.", 1, ON + "-n /bin/true stop\n"),
+         ("menubad", "", 0, "(on / off / status)", 0, ""), ("wrongword", "", 2, "vpn-vedur off", 0, "")]
 
 
 @pytest.fixture(scope="module")
@@ -121,3 +122,49 @@ def test_case(results, n):
 
 def test_nothing_left_behind(results):
     assert not glob.glob(os.environ.get("XDG_RUNTIME_DIR", "/dev/shm") + "/vpn-login-*")
+
+
+@pytest.fixture(scope="module")
+def vpn():
+    import importlib.machinery, importlib.util
+    loader = importlib.machinery.SourceFileLoader("vpn_vedur", SCRIPT)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("vpn_vedur", loader))
+    sys.dont_write_bytecode = True
+    loader.exec_module(module)
+    return module
+
+
+def log(*lines, id="a", start=1_000_000):
+    return "\n".join(json.dumps({"MESSAGE": m, "__REALTIME_TIMESTAMP": str((start + t) * 10**6), "_SYSTEMD_INVOCATION_ID": id}) for t, m in lines) + "\n"
+
+
+ON_LINES = [(0, "Connected to 192.0.2.1:443"), (1, "CSTP connected. DPD 30, Keepalive 20")]
+
+
+def test_log_dropouts(vpn):
+    old = log(*ON_LINES, (50, "User cancelled (SIGINT/SIGTERM); exiting."), id="old", start=900_000)
+    new = log(*ON_LINES, (100, "CSTP Dead Peer Detection detected dead peer!"), (101, "Failed to reconnect to host x: y"),
+              (102, "sleep 10s, remaining timeout 290s"), (130, "Connected to 192.0.2.1:443"), (131, "CSTP connected. DPD 30"),
+              (500, "CSTP connected. DPD 30"))  # the last one is a planned new key, not a dropout
+    first, second = vpn.sessions(old + new)
+    assert (first.how, first.dropouts, first.end - first.start) == ("turned off here", [], 50)
+    assert [(b - a) for a, b in second.dropouts] == [31] and second.trouble is None and second.gateway == "192.0.2.1"
+
+
+def test_log_still_lost_and_ended_by_work(vpn):
+    assert vpn.sessions(log(*ON_LINES, (100, "sleep 10s, remaining timeout 290s")))[0].trouble == 1_000_100
+    assert vpn.sessions(log(*ON_LINES, (9, "Received server disconnect: b0 'Session terminated'")))[0].how == "work ended it"
+    assert vpn.sessions(log(*ON_LINES))[0].how == "the connection was lost"
+    assert vpn.sessions("") == []
+
+
+@pytest.mark.parametrize("work, line, want", [
+    ((0, 3, 1), (0, 3, 1), "good"), ((1, 30, 5), (0, 3, 1), "fair"), ((5, 30, 5), (0, 3, 1), "POOR"), (None, None, "NO ANSWER from work"),
+    ((3, 90, 40), (3, 80, 40), "POOR (your own internet connection, not the VPN)"), ((0, 90, 5), None, "fair")])
+def test_verdict(vpn, work, line, want):
+    assert vpn.verdict(work, line) == want
+
+
+def test_units(vpn):
+    assert [vpn.size(n) for n in (0, 999, 1500, 25_000, 3_000_000, 4.2e9)] == ["0 B", "999 B", "1.5 kB", "25 kB", "3.0 MB", "4.2 GB"]
+    assert [vpn.span(n) for n in (5, 60, 3599, 7500)] == ["5 s", "1 min", "59 min", "2 h 5 min"]
