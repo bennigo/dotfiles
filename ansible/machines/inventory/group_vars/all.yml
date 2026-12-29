@@ -11,6 +11,6 @@ job_owner:
   store-sync: holuhraun
   mail-fetch: holuhraun
   update-watch: holuhraun
-  # eldey has no modules: its own two timers must be turned off by hand when these move here.
-  router-watch: eldey
-  router-watch-digest: eldey
+  # eldey has no modules: turn a job off there by hand before giving it to another machine.
+  router-watch: holuhraun
+  router-watch-digest: holuhraun
