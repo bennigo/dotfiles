@@ -1,0 +1,56 @@
+# The Python environment for the GPS packages. Everything they need, but not the packages themselves.
+# After a change here the module updates the environment. It never removes anything from it.
+name: gpslibrary
+channels: [conda-forge]
+dependencies:
+  - python=3.13
+  - pip
+  # maps: with its own GMT, separate from the system's
+  - gmt=6.6.0
+  - pygmt=0.19.0
+  # numbers and data
+  - numpy=2.5
+  - scipy=1.18
+  - pandas=3.0
+  - xarray
+  - pyarrow
+  - rasterio
+  - pyproj
+  - matplotlib=3.10
+  - tornado
+  - pyside6
+  # receivers, tostools, gps_api
+  - python-dateutil
+  - pyyaml
+  - requests
+  - rich
+  - tqdm
+  - tabulate
+  - colorama
+  - apscheduler=3
+  - paramiko
+  - sqlalchemy=2
+  - psutil
+  - psycopg2
+  - pika
+  - fastapi
+  - pydantic=2
+  - uvicorn
+  - openpyxl
+  # checks
+  - pytest
+  - pytest-cov
+  - pytest-mock
+  - pytest-xdist
+  - pytest-benchmark
+  - pytest-recording
+  - ruff
+  - black
+  - mypy
+  - types-pyyaml
+  - bandit
+  - pip:
+      - highlight-text>=0.2
+      - argparse-logging>=2020.11.26
+      - fortranformat>=2.0.0
+      - unlzw3>=0.2.1

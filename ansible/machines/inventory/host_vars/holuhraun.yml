@@ -16,6 +16,7 @@ modules:
   secrets: true
   mail: true
   work: true
+  science: true
   jobs: true
 
 hardware_tpm_unlock: true

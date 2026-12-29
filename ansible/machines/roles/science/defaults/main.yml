@@ -1,0 +1,7 @@
+science_home: "{{ lookup('env', 'HOME') }}"
+science_miniforge: "{{ science_home }}/.miniforge"
+science_miniforge_version: 26.11.0-0
+science_miniforge_sha256: 40056e9f80834988db372dd68fe3c62d1dde98ea1d83d47c68e3850e64d188d7
+# The GPS packages, used straight from their repositories. A package that is not cloned yet is skipped (see clone-repos).
+science_gps_folder: "{{ science_home }}/work/projects/gpslibrary"
+science_gps_packages: [gtimes, geofunc, gps_parser, gps_analysis, geo_dataread, gps_api, gps_campaign, gps_plot, tostools, receivers]

@@ -1,0 +1,61 @@
+# Miniforge, pygmt and the environment for the GPS packages. "false" removes nothing.
+- name: Set up
+  when: modules.science
+  block:
+    - name: Download Miniforge
+      ansible.builtin.get_url:
+        url: "https://github.com/conda-forge/miniforge/releases/download/{{ science_miniforge_version }}/Miniforge3-{{ science_miniforge_version }}-Linux-x86_64.sh"
+        checksum: "sha256:{{ science_miniforge_sha256 }}"
+        dest: "{{ science_home }}/.cache/miniforge-{{ science_miniforge_version }}.sh"
+        mode: "0644"
+
+    - name: Install Miniforge
+      ansible.builtin.command: "bash {{ science_home }}/.cache/miniforge-{{ science_miniforge_version }}.sh -b -p {{ science_miniforge }}"
+      args:
+        creates: "{{ science_miniforge }}/bin/mamba"
+
+    - name: What should be in the environment
+      ansible.builtin.copy:
+        src: gpslibrary.yml
+        dest: "{{ science_miniforge }}/gpslibrary.yml"
+        mode: "0644"
+      register: science_list
+      when: not ansible_check_mode
+
+    - name: See whether the environment is complete
+      ansible.builtin.stat:
+        path: "{{ science_miniforge }}/envs/gpslibrary/.complete"
+      register: science_env
+
+    # Can take 10 minutes the first time.
+    - name: Make or update the environment
+      ansible.builtin.shell: |
+        set -e
+        rm -f envs/gpslibrary/.complete
+        if [ -d envs/gpslibrary/conda-meta ]; then what=update; else what=create; fi
+        bin/mamba env $what -y -n gpslibrary -f gpslibrary.yml
+        touch envs/gpslibrary/.complete
+      args:
+        chdir: "{{ science_miniforge }}"
+      when: not ansible_check_mode and (science_list is changed or not science_env.stat.exists)
+      changed_when: true
+
+    - name: See which GPS packages are cloned
+      ansible.builtin.stat:
+        path: "{{ science_gps_folder }}/{{ item }}/pyproject.toml"
+      loop: "{{ science_gps_packages }}"
+      register: science_cloned
+
+    - name: See which are installed
+      ansible.builtin.command: "{{ science_miniforge }}/envs/gpslibrary/bin/python -m pip list --editable --format json"
+      register: science_installed
+      changed_when: false
+      when: not ansible_check_mode
+
+    # Without their dependencies: those are in the list above, and the packages point at each other on GitHub.
+    - name: Install the GPS packages from their repositories
+      ansible.builtin.command: "{{ science_miniforge }}/envs/gpslibrary/bin/python -m pip install --no-deps --editable {{ item }}"
+      loop: "{{ science_cloned.results | selectattr('stat.exists') | map(attribute='stat.path') | map('dirname')
+        | difference(science_installed.stdout | default('[]', true) | from_json | map(attribute='editable_project_location')) }}"
+      when: not ansible_check_mode
+      changed_when: true

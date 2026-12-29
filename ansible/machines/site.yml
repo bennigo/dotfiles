@@ -43,4 +43,4 @@
         loop_var: module
 
   vars:
-    module_order: [core, hardware, power, notify, access, homenet, shell, toolchains, editor, desktop, apps, postgres, secrets, mail, work, backup, jobs]
+    module_order: [core, hardware, power, notify, access, homenet, shell, toolchains, editor, desktop, apps, postgres, secrets, mail, work, science, backup, jobs]
