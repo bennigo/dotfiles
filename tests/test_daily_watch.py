@@ -37,7 +37,10 @@ class Machine:
         self.port = self.server.server_port
         self.config("backup/alert-url", f"http://127.0.0.1:{self.port}/t")
         self.command("notify-send", f'echo "$*" >> "{self.screen}"')
-        self.command("systemctl", f'cat "{tmp}/timers"')
+        self.command(
+            "systemctl",
+            f'[ "$2" = show ] && {{ cat "{tmp}/state-$5" 2>/dev/null || echo inactive; }} || cat "{tmp}/timers"',
+        )
         self.command("journalctl", f'cat "{tmp}/worked-$3" 2>/dev/null || true')
         self.tmp, self.online = tmp, f"127.0.0.1:{self.port}"
 
@@ -57,6 +60,7 @@ class Machine:
         last = self.now * 1_000_000
         row = {"unit": f"{name}.timer", "last": last, "next": int(last + every * DAY * 1_000_000) if on else None}
         (self.tmp / "timers").write_text(json.dumps([*timers, row]))
+        (self.tmp / f"state-{name}.timer").write_text("active" if on else "inactive")
         if worked is not None:
             stamp = str(int((self.now - worked * DAY) * 1_000_000))
             (self.tmp / f"worked-{name}").write_text(json.dumps({"__REALTIME_TIMESTAMP": stamp}) + "\n")
@@ -167,6 +171,20 @@ def test_timer_that_is_off_or_gone(machine: Machine) -> None:
     text = machine.run("server")
     assert "timer of fetcher is off" in text
     assert "timer of missing is off" in text
+
+
+def test_timer_of_a_job_that_runs_now_is_not_off(machine: Machine) -> None:
+    timers = json.loads((machine.tmp / "timers").read_text())
+    (machine.tmp / "timers").write_text(json.dumps([timers[0] | {"next": None}]))
+    assert machine.run("server") == ""
+
+
+def test_git_server_that_needs_the_vpn(machine: Machine) -> None:
+    repo = machine.repo("work/a")
+    machine.git(repo, "remote", "set-url", "origin", "git@no-such-server.invalid:a.git")
+    machine.job("fetcher", worked=-8)
+    assert machine.run("server") == ""
+    assert machine.run("server", later=5) == ""
 
 
 def test_git_server_out_of_reach(machine: Machine) -> None:

@@ -15,6 +15,7 @@ The address for alerts is in ~/.config/backup/alert-url. Without it: the ntfy se
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -118,14 +119,15 @@ def jobs(state: dict) -> Findings:
     worked = state.setdefault("worked", {})
     for job in lines(CONFIG / "daily-watch/jobs"):
         timer = timers.get(f"{job}.timer") or {}
-        if not timer.get("next"):
+        # Not by "next": that is empty while the job runs.
+        if run("systemctl", "--user", "show", "-P", "ActiveState", f"{job}.timer").strip() != "active":
             found[f"timer {job}"] = f"The timer of {job} is off."
             continue
         rows = run("journalctl", "--user", "-u", job, "-n", "1", "-o", "json", FINISHED).splitlines()
         # A new job, or a journal that was emptied: count from the first time it was looked for.
         last = int(json.loads(rows[-1])["__REALTIME_TIMESTAMP"]) // 1_000_000 if rows else 0
         worked[job] = max(last, worked.get(job, 0)) or NOW
-        round_ = (timer["next"] - timer["last"]) // 1_000_000 if timer.get("last") else 8 * DAY
+        round_ = (timer["next"] - timer["last"]) // 1_000_000 if timer.get("last") and timer.get("next") else 8 * DAY
         if NOW - worked[job] > max(26 * HOUR, 2 * round_):
             days = (NOW - worked[job]) / DAY
             found[f"job {job}"] = f"{job} has not worked for {days:.0f} days. See: journalctl --user -u {job}"
@@ -135,7 +137,18 @@ def jobs(state: dict) -> Findings:
 
 
 def git_servers(state: dict) -> Findings:
-    """Fetches every clone. A server counts as reached when one of its clones could be fetched."""
+    """Fetches every clone. A server counts as reached when one of its clones could be fetched.
+
+    A server whose name is unknown is left out: it is only there with the work VPN on.
+    """
+
+    def known(host: str) -> bool:
+        real = re.search(r"^hostname (.+)$", run("ssh", "-G", host), re.MULTILINE)  # the name may be an alias
+        try:
+            socket.getaddrinfo(real[1] if real else host, None)
+        except OSError:
+            return False
+        return True
 
     def fetch(repo: Path) -> tuple[str, bool]:
         try:
@@ -156,7 +169,7 @@ def git_servers(state: dict) -> Findings:
         reached[host] = NOW if (host, True) in results else reached.get(host, NOW)
     for host in set(reached) - {host for host, _ in results}:
         del reached[host]
-    late = {host: NOW - last for host, last in reached.items() if NOW - last > 2 * DAY}
+    late = {host: NOW - last for host, last in reached.items() if NOW - last > 2 * DAY and known(host)}
     return {f"git {h}": f"Nothing could be fetched from {h} for {age // DAY} days." for h, age in late.items()}
 
 
@@ -208,16 +221,18 @@ def work(_: dict) -> Findings:
 
     found: Findings = {}
     total: dict[Path, tuple[set[str], int, bool]] = {}
+    places: dict[Path, Path] = {}
     with ThreadPoolExecutor(6) as pool:
         for repo, result in pool.map(safe, repositories(HOME)):
             if result is None:
                 found[f"unreadable {repo}"] = f"{repo.relative_to(HOME)}: git cannot read it"
                 continue
             common, loose, changed, remote = result
+            places.setdefault(common, repo)
             commits, before, _ = total.get(common, (set(), 0, remote))
             total[common] = (commits | loose, before + changed, remote)
     for common, (commits, changed, remote) in total.items():
-        main = common.parent if common.name == ".git" else common
+        main = common.parent if common.name == ".git" else places[common]  # a submodule keeps its .git elsewhere
         name = str(main.relative_to(HOME)) if main.is_relative_to(HOME) else str(main)
         in_backup = any(main == path or path in main.parents for path in saved)
         parts = [f"{len(commits)} commits"] * bool(commits) + [f"{changed} files"] * bool(changed)
