@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync the notes every 15 minutes
+
+[Timer]
+# Away from the full hour, when eldey syncs.
+OnCalendar=*:11/15
+
+[Install]
+WantedBy=timers.target

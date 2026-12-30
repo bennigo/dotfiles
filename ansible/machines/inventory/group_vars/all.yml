@@ -9,6 +9,7 @@ job_owner:
   test-line: holuhraun
   power-watch: holuhraun
   store-sync: holuhraun
+  vault-sync: holuhraun
   mail-fetch: holuhraun
   update-watch: holuhraun
   # eldey has no modules: turn a job off there by hand before giving it to another machine.

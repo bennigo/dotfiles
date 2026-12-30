@@ -768,6 +768,24 @@ sync_bgovault() {
 
     cd "$BGOVAULT_DIR"
 
+    # Same lock as the vault's other writers (.scripts/vault-lock.sh). Not taken when we run under it.
+    if [[ -z "${VAULT_LOCK_HELD:-}" ]]; then
+        exec 9>>.git/vault-writer.lock || return 1
+        if ! flock -w "${VAULT_LOCK_WAIT:-60}" 9; then
+            log_warning "bgovault is in use by another program - next run syncs it"
+            exec 9>&-
+            return 0
+        fi
+    fi
+    local rc=0
+    # 9>&-: a program git leaves running (shared ssh connection) must not keep the lock.
+    { merge_and_push_bgovault || rc=$?; } 9>&-
+    exec 9>&-
+    return $rc
+}
+
+# Returns 3 on a conflict, after printing "CONFLICT <file>" for each file.
+merge_and_push_bgovault() {
     # NEVER --rebase/--autostash here. bgovault is a multi-writer repo (Obsidian
     # Git, Obsidian Sync, agent sessions) and CLAUDE.md bans rebase/autostash pulls
     # there: a stalled rebase has wiped work 3x in Aug-Sep 2026. An autostash
@@ -775,32 +793,45 @@ sync_bgovault() {
     # conflict markers ended up inside Journal/daily/*.md (2026-08-30, 09-07,
     # 09-22, 09-23) and why local main kept diverging from origin.
     # Merge only (pull.rebase=false is set repo-side too), and never on top of a
-    # paused operation. A failed merge leaves the repo untouched — nothing is lost.
-    local paused=""
+    # paused operation. merge-tree tries the merge without touching any file, so a
+    # conflict leaves both the notes and the repo as they were.
+    local m try conflicts rc ahead
     for m in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD; do
-        [[ -e ".git/$m" ]] && paused="$m" && break
-    done
-    if [[ -n "$paused" ]]; then
-        log_warning "bgovault has a paused git operation ($paused) - skipping pull"
-    elif ! git pull --no-rebase; then
-        log_error "bgovault merge failed (resolve manually) - skipping push"
-        return 1
-    fi
-
-    local ahead
-    ahead=$(git rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
-    if [[ "$ahead" -gt 0 ]]; then
-        log_info "Pushing $ahead bgovault commit(s)..."
-        if git push; then
-            log_success "bgovault pushed ($ahead commit(s))"
-        else
-            log_error "Failed to push bgovault"
+        if [[ -e ".git/$m" ]]; then
+            log_error "bgovault has a paused git operation ($m) - finish it by hand"
             return 1
         fi
-    else
-        log_info "bgovault already up to date (nothing to push)"
-    fi
-    return 0
+    done
+
+    for try in 1 2 3; do # someone else can push between our merge and our push
+        if ! git fetch -q; then
+            log_error "Failed to fetch bgovault"
+            return 1
+        fi
+        rc=0
+        conflicts=$(git merge-tree --write-tree --name-only --no-messages HEAD '@{u}') || rc=$?
+        if [[ $rc -eq 1 ]]; then
+            tail -n +2 <<<"$conflicts" | sort -u | sed 's/^/CONFLICT /'
+            log_error "bgovault: the same lines were changed in two places. Nothing was merged or pushed, both versions are kept. To resolve: git pull --no-rebase"
+            return 3
+        elif [[ $rc -ne 0 ]] || ! git merge -q --no-edit '@{u}'; then
+            log_error "bgovault merge failed, nothing was changed (a file with uncommitted changes in the way?)"
+            return 1
+        fi
+        ahead=$(git rev-list --count '@{u}..HEAD') || return 1
+        if [[ "$ahead" -eq 0 ]]; then
+            log_info "bgovault is up to date (nothing to push)"
+            return 0
+        fi
+        log_info "Pushing $ahead bgovault commit(s)..."
+        if git push -q; then
+            log_success "bgovault pushed ($ahead commit(s))"
+            return 0
+        fi
+        log_warning "bgovault push refused (try $try of 3)"
+    done
+    log_error "Failed to push bgovault"
+    return 1
 }
 
 main() {

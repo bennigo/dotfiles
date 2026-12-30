@@ -35,7 +35,7 @@ It stops if the chosen machine is not this one, if a module name is unknown, or 
 | `science` | Miniforge in `~/.miniforge`, pygmt, and the environment `gpslibrary` with the GPS packages straight from their repositories |
 | `ai_cli` | Claude Code and Pi with the shared rules and skills. By hand: `/login` in each, and unlocking `claude-private`. Settings are copied once, memory and conversations stay on each machine |
 | `backup` | **parked, used by no machine yet.** `backup-home`: encrypted backups with `restic`, alerts, and a restore test. `backup-home` without arguments explains it. Tests: `tests/test_backup_home.py`. Still to write: its timers |
-| `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else. `store-sync` syncs the password stores and the dotfiles every 15 minutes. With `jobs_dotfiles_pull_only: true` the machine only fetches the dotfiles. Tests: `tests/test_store_sync.py` |
+| `jobs` | the user's timers. `job_owner` in `group_vars/all.yml` says which machine runs each one; it is off everywhere else. `store-sync` syncs the password stores and the dotfiles every 15 minutes. With `jobs_dotfiles_pull_only: true` the machine only fetches the dotfiles. Tests: `tests/test_store_sync.py` `vault-sync` commits, merges and pushes the notes every 15 minutes; a conflict changes nothing and is reported to the phone at once. |
 
 **`access` can lock you out**, so a normal run only compares and stops if something differs, also if a firewall rule is there
 that is not described. To change it: `-e only=access`, then log in from another terminal and run `sudo access-undo keep`

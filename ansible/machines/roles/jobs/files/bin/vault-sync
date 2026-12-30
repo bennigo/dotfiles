@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Commit, fetch, merge and push the notes. On a conflict nothing is merged: both versions are kept and the phone is told.
+# Other trouble is reported when it has lasted an hour. Details: journalctl --user -u vault-sync
+set -uo pipefail
+export BGOVAULT_DIR=${BGOVAULT_DIR:-$HOME/notes/bgovault}
+url=${VAULT_SYNC_URL:-http://localhost:2586/$(uname -n)}
+state=${STATE_DIRECTORY:-$HOME/.local/state/vault-sync}/state
+now=${VAULT_SYNC_NOW:-$(date +%s)}
+cd "$BGOVAULT_DIR" || exit 1
+
+commit() {
+    local m
+    for m in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD; do
+        [ ! -e ".git/$m" ] || { echo "paused git operation ($m)"; return 1; }
+    done
+    [ -n "$(git status --porcelain)" ] || return 0
+    # Someone may be in the middle of writing: leave it to the next run.
+    if git ls-files -z -mo --exclude-standard |
+        xargs -0r sh -c 'find "$@" -maxdepth 0 -mmin "-$QUIET" 2>/dev/null' _ | grep -q .; then
+        echo "a note changed in the last $QUIET minutes, not committing yet"
+        return 0
+    fi
+    # No commit without the checks (secrets, conflict marks, mass deletion).
+    command -v gitleaks >/dev/null && [ -x "$HOME/.local/bin/gitleaks-staged" ] || { echo "gitleaks is missing"; return 1; }
+    .scripts/install-git-hooks.sh >/dev/null || return 1
+    git add -A && git commit -qm "vault sync: $(uname -n), $(git diff --cached --name-only | wc -l) files" && return 0
+    git reset -q # staged files would block every merge
+    return 1
+}
+export QUIET=${VAULT_SYNC_QUIET:-2}
+if [ "${1:-}" = --commit ]; then commit; exit; fi
+
+send() { # title, priority, text
+    curl -fsS -m 10 -o /dev/null -H "Title: $1" -H "Priority: $2" -H "Tags: memo" -d "$3" "$url"
+}
+save() { printf '%s %s\n' "$since" "$sent" >"$state.new" && mv "$state.new" "$state"; }
+
+mkdir -p "$(dirname "$state")"
+since=0 sent=no # since: failing since when, 0 = works. sent: what was already reported (no, trouble, conflict)
+[ ! -s "$state" ] || read -r since sent <"$state"
+
+committed=0 synced=0
+timeout 120 .scripts/vault-lock.sh exec --holder vault-sync --local-only --strict --wait 60 -- "$(realpath "$0")" --commit || committed=$?
+[ $committed != 3 ] || { echo "the notes are in use by another program, next run syncs them"; exit 0; }
+out=$(timeout 150 dotfiles-sync --vault-only 2>&1) || synced=$?
+printf '%s\n' "$out"
+
+if [ $committed = 0 ] && [ $synced = 0 ]; then
+    [ "$sent" = no ] || send "$(uname -n): notes sync works again" default "The notes are up to date." || exit 1
+    since=0 sent=no
+    save
+    exit 0
+fi
+[ "$since" != 0 ] || since=$now
+if [ $synced = 3 ]; then
+    [ "$sent" = conflict ] || send "$(uname -n): conflict in the notes" high \
+        "Changed in two places: $(sed -n 's/^CONFLICT //p' <<<"$out" | head -3 | paste -sd, | sed 's/,/, /g'). Both versions are kept, but the notes do not sync until this is solved. On $(uname -n): cd ~/notes/bgovault && git pull --no-rebase" && sent=conflict
+elif [ "$sent" = no ] && [ $((now - since)) -ge 3600 ]; then
+    send "$(uname -n): notes do not sync" high \
+        "Since $(date -d "@$since" '+%d %b %H:%M'). See: journalctl --user -u vault-sync" && sent=trouble
+fi
+save
+exit 1

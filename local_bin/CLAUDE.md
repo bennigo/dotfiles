@@ -60,7 +60,8 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 ### Sync / Dotfiles
 | Script | Purpose |
 |--------|---------|
-| `dotfiles-sync` | Enhanced sync: dotfiles + claude-private + password-store repos |
+| `dotfiles-sync` | Enhanced sync: dotfiles + claude-private + password-store repos. The vault (`--vault-only`): merge and push only, under the vault's own lock; on a conflict no file is touched and it exits 3. holuhraun also commits: job `vault-sync` in `ansible/machines/roles/jobs`. Tests: `tests/test_vault_sync.py`, `tests/test_store_sync.py` |
+| `gitleaks-staged` | Used by the pre-commit hooks here and in the vault: blocks a commit with a secret in it |
 | `deploy-sync-scripts` | Deploy sync scripts from dotfiles to system |
 | `setup-sync` | Quick setup for password-store and dotfiles sync |
 | `setup-sync-complete` | Complete sync system setup with systemd timer |
