@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""takeover: make this machine ready to work when the other one is gone, from its backup in ~/backup/NAME.
+
+  takeover NAME                look at the backup, ask, then put its folders in place and load its databases
+  takeover NAME --try FOLDER   the same into an empty folder: nothing else is touched, no database is loaded
+  takeover NAME undo           put this machine's own folders back. What was restored is kept beside them
+
+Folders that are already here are first moved to ~/before-takeover/. If it is interrupted: start it again, it goes on.
+Left alone: the notes and the dotfiles (they come from git), and timers, programs and backup settings of the other machine,
+which must not come alive here. A database that already exists is not touched.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+BEFORE = HOME / "before-takeover"
+RESTORED = HOME / "after-takeover"
+LEAVE = {
+    "notes",
+    ".dotfiles",
+    "bin",
+    ".scripts",
+    ".local/bin",
+    ".config/systemd/user",
+    ".config/backup",
+    ".config/home-network",
+    ".local/share/integrity",
+}
+DUMPS = ".local/share/backup-dumps"
+
+
+def restic(name: str, *args: str, capture: bool = True) -> str:
+    env = os.environ | {"RESTIC_REPOSITORY": str(HOME / "backup" / name)}
+    env.setdefault("RESTIC_PASSWORD_COMMAND", "pass show restic/home")
+    # --no-lock: the other machine may have died in the middle of a run and left its lock.
+    cmd = ["restic", "--no-lock", *args]
+    done = subprocess.run(cmd, env=env, check=False, stdout=subprocess.PIPE if capture else None, text=True)
+    if done.returncode != 0:
+        sys.exit(
+            f"restic could not do this: {' '.join(args[:2])}. Is 'pass' unlocked? Try: pass show restic/home >/dev/null"
+        )
+    return done.stdout or ""
+
+
+def newest(name: str) -> dict:
+    found = json.loads(restic(name, "snapshots", "--tag", name, "--json"))
+    if not found:
+        sys.exit(f"there is no backup in ~/backup/{name}")
+    return max(found, key=lambda s: s["time"])
+
+
+def saved_list(name: str, snapshot: str, part: str, listing: set[str]) -> list[str]:
+    path = f"{HOME}/.config/backup/{name}/{part}"
+    if path not in listing:
+        return []
+    rows = (row.strip() for row in restic(name, "dump", snapshot, path).splitlines())
+    return [row for row in rows if row and not row.startswith("#")]
+
+
+def restore(name: str, snapshot: str, folder: str, goal: Path) -> None:
+    start = time.time()
+    goal.mkdir(parents=True, exist_ok=True)
+    restic(name, "restore", f"{snapshot}:{HOME}/{folder}", "--target", str(goal), "--quiet")
+    print(f"  {folder}: {time.time() - start:.0f} seconds", flush=True)
+
+
+def load(database: str) -> None:
+    have = subprocess.run(["psql", "-Atlw"], check=True, capture_output=True, text=True).stdout
+    if any(row.split("|")[0] == database for row in have.splitlines()):
+        print(f"  {database}: exists already, not touched")
+        return
+    subprocess.run(["createdb", "-w", database], check=True)
+    out = subprocess.run(
+        ["psql", "-wq", "-d", database, "-f", HOME / DUMPS / f"{database}.sql"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    errors = {row.split("ERROR:")[1].strip() for row in out.stderr.splitlines() if "ERROR:" in row}
+    print(f"  {database}: loaded" + "".join(f"\n    message: {e}" for e in sorted(errors)))
+
+
+def undo() -> None:
+    log = BEFORE / ".folders"
+    if not log.exists():
+        sys.exit("nothing to undo")
+    if RESTORED.exists():
+        sys.exit(f"move {RESTORED} away first")
+    for folder in log.read_text().splitlines():
+        here = HOME / folder
+        if here.exists():
+            (RESTORED / folder).parent.mkdir(parents=True, exist_ok=True)
+            here.rename(RESTORED / folder)
+        if (BEFORE / folder).exists():
+            (BEFORE / folder).rename(here)
+    log.unlink()
+    (BEFORE / ".done").unlink(missing_ok=True)
+    print(
+        "This machine's own folders are back. What was restored is in ~/after-takeover. Databases were left as they are."
+    )
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if args[1:] == ["undo"]:
+        undo()
+        return 0
+    trying = Path(args[2]).absolute() if len(args) == 3 and args[1] == "--try" else None
+    if not args or args[0].startswith("-") or (len(args) > 1 and not trying):
+        print(__doc__)
+        return 2
+    name = args[0]
+    snapshot = newest(name)
+    age = time.time() - time.mktime(time.strptime(snapshot["time"][:19], "%Y-%m-%dT%H:%M:%S"))
+    listing = set(restic(name, "ls", snapshot["id"], "--quiet").splitlines())
+    folders = [f for part in ("include", "git-only") for f in saved_list(name, snapshot["id"], part, listing)]
+    folders = [f for f in folders if f not in LEAVE and f"{HOME}/{f}" in listing]
+    databases = saved_list(name, snapshot["id"], "databases", listing)
+    if databases:
+        folders.append(DUMPS)
+    if not folders:
+        sys.exit("the list of folders is not in the backup")
+    print(f"Newest backup of {name}: {snapshot['time'][:16].replace('T', ' ')}, {age / 3600:.0f} hours old.")
+    print(f"Folders: {', '.join(folders)}")
+    print(f"Databases: {', '.join(databases) or 'none'}")
+    if trying:
+        if trying.exists() and any(trying.iterdir()):
+            sys.exit(f"{trying} is not empty")
+        for folder in folders:
+            restore(name, snapshot["id"], folder, trying / folder)
+        return 0
+    print(f"\nWhat is in these folders here now moves to {BEFORE}.")
+    if input("Type yes to go on: ").strip().lower() != "yes":
+        print("Nothing was changed.")
+        return 1
+    BEFORE.mkdir(mode=0o700, exist_ok=True)
+    log = BEFORE / ".folders"
+    begun = log.read_text().splitlines() if log.exists() else []
+    finished = BEFORE / ".done"
+    done = finished.read_text().splitlines() if finished.exists() else []
+    for folder in folders:
+        here = HOME / folder
+        if folder not in begun:
+            if here.exists():
+                (BEFORE / folder).parent.mkdir(parents=True, exist_ok=True)
+                here.rename(BEFORE / folder)
+            with log.open("a") as rows:
+                rows.write(folder + "\n")
+        if folder in done:
+            print(f"  {folder}: done before")
+            continue
+        restore(name, snapshot["id"], folder, here)
+        with finished.open("a") as rows:
+            rows.write(folder + "\n")
+    for database in databases:
+        load(database)
+    print("Ready.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
