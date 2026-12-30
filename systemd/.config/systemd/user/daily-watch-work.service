@@ -3,7 +3,7 @@ Description=Work that is on no git server, and is the home server on
 
 [Service]
 Type=oneshot
-StateDirectory=daily-watch
+StateDirectory=daily-watch-state
 TimeoutStartSec=30min
 Nice=10
 Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"

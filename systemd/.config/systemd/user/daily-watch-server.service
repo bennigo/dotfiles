@@ -3,7 +3,7 @@ Description=Is this machine ready as home server and spare
 
 [Service]
 Type=oneshot
-StateDirectory=daily-watch
+StateDirectory=daily-watch-state
 TimeoutStartSec=30min
 Nice=10
 Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"

@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 HOUR, DAY = 3600, 86400
 HOME = Path.home()
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
-STATE = Path(os.environ.get("STATE_DIRECTORY", HOME / ".local/state/daily-watch"))
+STATE = Path(os.environ.get("STATE_DIRECTORY", HOME / ".local/state/daily-watch-state"))
 NOW = int(os.environ.get("DAILY_WATCH_NOW", time.time()))
 PAUSE = float(os.environ.get("DAILY_WATCH_PAUSE", "60"))
 ONLINE = os.environ.get("DAILY_WATCH_ONLINE", "1.1.1.1:443")
