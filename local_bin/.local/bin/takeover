@@ -69,20 +69,33 @@ def restore(name: str, snapshot: str, folder: str, goal: Path) -> None:
     print(f"  {folder}: {time.time() - start:.0f} seconds", flush=True)
 
 
-def load(database: str) -> None:
+def databases_here() -> set[str]:
     have = subprocess.run(["psql", "-Atlw"], check=True, capture_output=True, text=True).stdout
-    if any(row.split("|")[0] == database for row in have.splitlines()):
-        print(f"  {database}: exists already, not touched")
-        return
-    subprocess.run(["createdb", "-w", database], check=True)
+    return {row.split("|")[0] for row in have.splitlines()}
+
+
+def load(database: str) -> bool:
+    """Load one database under a temporary name first, so that a half loaded one is never taken for a whole one."""
+    have = databases_here()
+    if database in have:
+        print(f"  {database}: exists already, NOT touched. It may be old")
+        return False
+    half = f"{database}_takeover_half"
+    if half in have:
+        subprocess.run(["dropdb", "-w", half], check=True)
+    subprocess.run(["createdb", "-w", half], check=True)
     out = subprocess.run(
-        ["psql", "-wq", "-d", database, "-f", HOME / DUMPS / f"{database}.sql"],
-        check=False,
-        capture_output=True,
-        text=True,
+        ["psql", "-wq", "-d", half, "-f", HOME / DUMPS / f"{database}.sql"], check=False, capture_output=True, text=True
+    )
+    if out.returncode != 0:
+        print(f"  {database}: NOT loaded: {out.stderr.strip()[-300:]}")
+        return False
+    subprocess.run(
+        ["psql", "-wq", "-d", "postgres", "-c", f'ALTER DATABASE "{half}" RENAME TO "{database}"'], check=True
     )
     errors = {row.split("ERROR:")[1].strip() for row in out.stderr.splitlines() if "ERROR:" in row}
     print(f"  {database}: loaded" + "".join(f"\n    message: {e}" for e in sorted(errors)))
+    return True
 
 
 def undo() -> None:
@@ -100,6 +113,7 @@ def undo() -> None:
             (BEFORE / folder).rename(here)
     log.unlink()
     (BEFORE / ".done").unlink(missing_ok=True)
+    (BEFORE / ".complete").unlink(missing_ok=True)
     print(
         "This machine's own folders are back. What was restored is in ~/after-takeover. Databases were left as they are."
     )
@@ -115,6 +129,12 @@ def main() -> int:
         print(__doc__)
         return 2
     name = args[0]
+    complete = BEFORE / ".complete"
+    if complete.exists() and not trying:
+        sys.exit(
+            f"Nothing done: a takeover was already finished here, {complete.read_text().strip()}.\n"
+            f"To start over with a newer backup, first move {BEFORE} away. The folders here now then go to a new one."
+        )
     snapshot = newest(name)
     age = time.time() - time.mktime(time.strptime(snapshot["time"][:19], "%Y-%m-%dT%H:%M:%S"))
     listing = set(restic(name, "ls", snapshot["id"], "--quiet").splitlines())
@@ -157,8 +177,13 @@ def main() -> int:
         restore(name, snapshot["id"], folder, here)
         with finished.open("a") as rows:
             rows.write(folder + "\n")
-    for database in databases:
-        load(database)
+    missed = [database for database in databases if not load(database)]
+    if missed:
+        print(f"The folders are ready. NOT loaded: {', '.join(missed)}. To load one: dropdb NAME, then run this again.")
+        return 1
+    complete.write_text(
+        f"{time.strftime('%Y-%m-%d %H:%M')}, from the backup of {snapshot['time'][:16].replace('T', ' ')}\n"
+    )
     print("Ready.")
     return 0
 
