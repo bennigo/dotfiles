@@ -31,6 +31,7 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `calendar-notify.service` | Triggered | via `.timer` | Runs calendar-notify script for both Google accounts |
 | `spotify-notify.service` | Long-running | `enable --now` | Track change notifications via playerctl + notify-send |
 | `mtp-automount@.service` | Template | on-demand | MTP device automount (activated by udev rules) |
+| `backup-home@eldey.timer` | Timer | `enable --now` | 12:40 and 21:30: encrypted backup of what is only on eldey, to holuhraun. Set: `~/.config/backup/eldey/` (lists, not in this repo). `backup-home-check@eldey.timer`: Sundays, removes old versions and opens random files |
 | `backup-claude-sessions.timer` | Timer | `enable --now` | Nightly (03:00) restic backup of session transcripts to Google Drive |
 | `backup-claude-sessions.service` | Triggered | via `.timer` | Runs `backup-claude-sessions` script (restic backup + retention) |
 | `morning-prewarm.timer` | Timer | `enable --now` | Weekdays 07:30 — pre-warms daily note + market pulse before /morning-v2 |

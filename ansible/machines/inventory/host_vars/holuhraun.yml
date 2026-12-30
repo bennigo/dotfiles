@@ -19,6 +19,7 @@ modules:
   work: true
   science: true
   ai_cli: true
+  backup: true
   jobs: true
 
 hardware_tpm_unlock: true

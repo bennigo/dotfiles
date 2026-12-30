@@ -1,29 +1,8 @@
-# PARKED 2026-12-27: written and tested, used by no machine yet. First: disks at holuhraun, clean-up, separation of data.
-# Encrypted backups with restic. The lists of folders are in ~/.config/backup on the machine, not in this public repository.
+# Encrypted backups with restic. The program is backup-home (local_bin); what is saved is in ~/.config/backup on the machine that
+# saves, not in this public repository. A machine that only receives backups needs restic to open them. Never removes anything.
 - name: Install restic
   ansible.builtin.apt:
     name: restic
     install_recommends: false
   become: true
   when: modules.backup
-
-- name: Folder for the user's programs
-  ansible.builtin.file:
-    path: "{{ ansible_facts.user_dir }}/.local/bin"
-    state: directory
-    mode: "0755"
-  when: modules.backup
-
-- name: Command backup-home
-  ansible.builtin.copy:
-    src: backup-home
-    dest: "{{ ansible_facts.user_dir }}/.local/bin/backup-home"
-    mode: "0755"
-  when: modules.backup
-
-# Never removes a backup, a list or restic itself.
-- name: Remove the command
-  ansible.builtin.file:
-    path: "{{ ansible_facts.user_dir }}/.local/bin/backup-home"
-    state: absent
-  when: not modules.backup

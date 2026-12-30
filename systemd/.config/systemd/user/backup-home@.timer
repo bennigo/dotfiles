@@ -1,0 +1,12 @@
+[Unit]
+Description=Encrypted backup twice a day: %i
+
+[Timer]
+# While the computer is on and the password is unlocked. Missed runs come after waking up.
+OnCalendar=*-*-* 12:40:00
+OnCalendar=*-*-* 21:30:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

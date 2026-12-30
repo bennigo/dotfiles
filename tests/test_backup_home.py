@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parents[1] / "ansible/machines/roles/backup/files/backup-home"
+SCRIPT = Path(__file__).parents[1] / "local_bin/.local/bin/backup-home"
 
 
 class Home:
@@ -114,20 +114,90 @@ def test_damaged_backup_is_noticed(home: Home) -> None:
     assert "Backup problem" in home.told()
 
 
-def test_missing_folder_and_missing_place_are_reported(home: Home) -> None:
-    assert home.run("run").returncode == 1
-    assert "nothing was saved" in home.told()
+def age(home: Home, stamp: str, hours: float) -> None:
+    then = time.time() - hours * 3600
+    os.utime(home.home / f".local/state/backup/t.{stamp}", (then, then))
+
+
+def test_missing_folder_is_reported_once_and_the_rest_is_saved(home: Home) -> None:
     home.run("init")
     home.config("include", "docs\ngone")
-    assert home.run("run").returncode == 1
-    assert "does not exist" in home.told()
+    assert [home.run("run").returncode for _ in range(2)] == [0, 0]
+    assert home.told().count("gone is in the list but does not exist") == 1
+    assert "a.txt" in home.restic("ls", "latest")
+
+
+def test_no_backup_is_reported_once_when_it_is_late(home: Home) -> None:
+    assert home.run("run").returncode == 75
+    assert home.told() == ""
+    home.run("init")
+    assert home.run("run").returncode == 0
+    away = home.repo.rename(home.repo.with_name("away"))
+    assert home.run("run").returncode == 75
+    age(home, "ok", 40)
+    assert home.run("run").returncode == 75
+    assert home.told() == ""  # just woke up: too early to say
+    age(home, "failing", 3)
+    assert [home.run("run").returncode for _ in range(2)] == [75, 75]
+    assert home.told().count("No backup for 40 hours") == 1
+    away.rename(home.repo)
+    assert home.run("run").returncode == 0
+    assert home.told().count("works again") == 1
 
 
 def test_unreadable_file_is_reported(home: Home) -> None:
     home.run("init")
     home.write("docs/locked", "x").chmod(0)
-    assert home.run("run").returncode == 1
+    assert home.run("run").returncode == 0
     assert "could not be read" in home.told()
+
+
+def test_alert_goes_to_the_screen_when_the_phone_cannot_be_reached(home: Home) -> None:
+    home.run("init")
+    home.write(".config/backup/alert-url", "http://127.0.0.1:9/x")
+    home.config("include", "docs\ngone")
+    home.run("run")
+    assert "does not exist" in home.told()
+
+
+def test_only_what_git_knows_and_changed_lists_make_one_history(home: Home) -> None:
+    home.run("init")
+    home.run("run")
+    repo = home.home / "data"
+    home.write("data/.gitignore", "*.raw\n")
+    home.write("data/x.raw", "large")
+    home.write("data/new þ.py", "not committed")
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    home.write("data/gone.py", "x")
+    subprocess.run([*git, "add", "gone.py"], check=True)
+    (repo / "gone.py").unlink()
+    home.config("git-only", "data")
+    assert home.run("run").returncode == 0
+    saved = home.restic("ls", "latest")
+    assert "new þ.py" in saved and "data/.git/HEAD" in saved and "x.raw" not in saved
+    assert home.told() == ""
+    assert home.run("check").returncode == 0
+    assert '"parent"' in home.restic("snapshots", "--json", "latest")
+
+
+def fake_postgres(home: Home, dump: str) -> None:
+    fake = Path(home.env["PATH"].split(":")[0]) / "pg_dump"
+    fake.write_text(f"#!/bin/sh\n{dump}\n")
+    fake.chmod(0o755)
+
+
+def test_database_is_dumped_and_a_failed_dump_is_reported(home: Home) -> None:
+    home.run("init")
+    home.config("databases", "health")
+    fake_postgres(home, 'echo rows > "$3"')
+    assert home.run("run").returncode == 0
+    assert "health.sql" in home.restic("ls", "latest") and home.told() == ""
+    dump = home.home / ".local/share/backup-dumps/health.sql"
+    assert dump.stat().st_mode & 0o077 == 0
+    fake_postgres(home, 'echo half > "$3"; exit 1')
+    assert home.run("run").returncode == 0
+    assert "health could not be dumped" in home.told() and dump.read_text() == "rows\n"
 
 
 def test_disk_not_plugged_in(home: Home, tmp_path: Path) -> None:

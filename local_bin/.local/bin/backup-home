@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""backup-home: encrypted backups with restic, with alerts and a restore test.
+
+  backup-home list SET    what would be saved, and how large it is. Writes nothing
+  backup-home init SET    make a new, empty backup place
+  backup-home run SET     save now
+  backup-home check SET   remove old versions, check the backup, open random files and compare them
+
+A set is a folder ~/.config/backup/SET/ with these files:
+  repo      where: a folder, sftp:USER@HOST:path, or rclone:REMOTE:path
+  include   folders to save, one per line, from the home folder
+  exclude   patterns to leave out, capital letters or not (optional)
+  git-only  git repositories full of data: save .git and the files git knows or would add, not the ignored ones (optional)
+  databases PostgreSQL databases to dump into the backup first (optional)
+  drive     mount point of a disk that is not always plugged in (optional)
+The password is read with: pass show restic/home. Alerts go to the address in ~/.config/backup/alert-url, or to the
+screen if there is none or it does not answer.
+
+If nothing can be saved, run ends with 75, to be tried again. The alert comes when the last backup is over a day old.
+What was saved with something missing is reported at once, and again after a week.
+"""
+
+import json
+import os
+import random
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "backup"
+STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "backup"
+# Personal data about athletes. Never in a backup, whatever a set says.
+NEVER = "ki-idkendur"
+DAY = 86400
+DRIVE_DAYS = 14
+LATE = 26 * 3600
+TRIED = 2 * 3600  # after a night off, the first try may just come before the network
+SAMPLE = 20
+SAMPLE_MAX = 50_000_000
+DUMPS = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "backup-dumps"
+GROUP = ["--group-by", "host,tags"]  # not by folder: the lists change
+KEEP = [*GROUP, "--keep-daily", "14", "--keep-weekly", "8", "--keep-monthly", "12", "--keep-yearly", "3"]
+
+
+class Problem(Exception):
+    """Something a person has to know about."""
+
+
+class NotNow(Exception):
+    """Nothing was saved. To be tried again."""
+
+
+def lines(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    rows = (row.strip() for row in path.read_text().splitlines())
+    return [row for row in rows if row and not row.startswith("#")]
+
+
+def alert(title: str, text: str) -> None:
+    print(f"{title}: {text}", file=sys.stderr)
+    url = "".join(lines(CONFIG / "alert-url")[:1])
+    phone = [
+        "curl",
+        "-fsS",
+        "-m",
+        "10",
+        "-o",
+        "/dev/null",
+        "-H",
+        f"Title: {title}",
+        "-H",
+        "Priority: high",
+        "-d",
+        text,
+        url,
+    ]
+    screen = ["notify-send", "-u", "critical", title, text]
+    for command in [phone, screen] if url else [screen]:
+        try:
+            if subprocess.run(command, check=False, capture_output=True, timeout=20).returncode == 0:
+                return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    print("the alert could not be sent", file=sys.stderr)
+
+
+def dump_database(name: str) -> None:
+    """As SQL text: the other machine may have an older PostgreSQL, which cannot read a newer dump format."""
+    DUMPS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    new = DUMPS / f"{name}.new"
+    new.unlink(missing_ok=True)
+    os.close(os.open(new, os.O_CREAT | os.O_WRONLY, 0o600))
+    subprocess.run(["pg_dump", "-w", "-f", new, name], check=True, timeout=1800)
+    new.replace(DUMPS / f"{name}.sql")
+
+
+def git_files(repo: Path) -> list[Path]:
+    command = ["git", "-C", str(repo), "ls-files", "-z", "-co", "--exclude-standard"]
+    names = subprocess.run(command, check=True, capture_output=True, timeout=300).stdout.split(b"\0")
+    files = {repo / os.fsdecode(name) for name in names if name}
+    return [repo / ".git", *sorted(file for file in files if os.path.lexists(file))]
+
+
+class BackupSet:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        folder = CONFIG / name
+        repo = lines(folder / "repo")
+        include = lines(folder / "include")
+        if len(repo) != 1 or not include:
+            raise Problem(f"{folder} needs a file 'repo' with one line, and a file 'include'")
+        self.repo = repo[0]
+        self.paths = [Path(os.path.normpath(HOME / row)) for row in include]
+        self.exclude = lines(folder / "exclude")
+        self.git_only = [HOME / row for row in lines(folder / "git-only")]
+        self.databases = lines(folder / "databases")
+        self.drive = "".join(lines(folder / "drive")[:1])
+        self.missing: list[str] = []
+        for path in [*self.paths, *self.git_only]:
+            if NEVER in str(path) or NEVER in str(path.resolve()):
+                raise Problem(f"{NEVER} must never be in a backup")
+            if not path.exists():
+                self.missing.append(f"{path} is in the list but does not exist")
+        self.paths = [path for path in self.paths if path.exists()]
+        self.git_only = [path for path in self.git_only if path.exists()]
+
+    def restic(self, *args: str, capture: bool = False) -> subprocess.CompletedProcess[bytes]:
+        env = os.environ | {"RESTIC_REPOSITORY": self.repo}
+        env.setdefault("RESTIC_PASSWORD_COMMAND", "pass show restic/home")
+        if not sys.stdin.isatty():
+            env["PASSWORD_STORE_GPG_OPTS"] = "--pinentry-mode error"  # fail, do not open a window
+        options = ["--retry-lock", "15m"]
+        if self.repo.startswith("sftp:"):
+            options += ["-o", "sftp.args=-oBatchMode=yes -oConnectTimeout=15"]
+        pipe = subprocess.PIPE if capture else None
+        return subprocess.run(["restic", *options, *args], env=env, check=False, stdout=pipe)
+
+    def save(self, *extra: str) -> int:
+        args = [f"--iexclude={pattern}" for pattern in self.exclude]
+        args += [f"--iexclude=*{NEVER}*", "--exclude-caches", "--tag", self.name, *GROUP]
+        paths = list(self.paths)
+        for repo in self.git_only:
+            try:
+                paths += git_files(repo)
+            except (OSError, subprocess.SubprocessError):
+                self.missing.append(f"git could not list the files in {repo}")
+        if self.databases and DUMPS.exists():
+            paths.append(DUMPS)
+        with tempfile.NamedTemporaryFile() as names:
+            names.write(b"".join(os.fsencode(path) + b"\0" for path in paths))
+            names.flush()
+            return self.restic("backup", *extra, *args, "--files-from-raw", names.name).returncode
+
+    def stamp(self, kind: str) -> Path:
+        STATE.mkdir(parents=True, exist_ok=True)
+        return STATE / f"{self.name}.{kind}"
+
+    def drive_missing(self) -> bool:
+        """True if the disk is not plugged in. Says so when that has lasted too long."""
+        if not self.drive or os.path.ismount(self.drive):
+            return False
+        now, last, told = time.time(), self.stamp("ok"), self.stamp("told")
+        if not last.exists():
+            first = self.stamp("waiting")
+            if not first.exists():
+                first.touch()
+            last = first
+        days = (now - last.stat().st_mtime) / DAY
+        if days > DRIVE_DAYS and (not told.exists() or now - told.stat().st_mtime > 7 * DAY):
+            alert("Plug in the backup disk", f"{self.name}: no backup for {days:.0f} days")
+            told.touch()
+        print(f"{self.drive} is not plugged in, nothing to do")
+        return True
+
+    def run(self) -> None:
+        for name in self.databases:
+            try:
+                dump_database(name)
+            except (OSError, subprocess.SubprocessError):
+                self.missing.append(f"database {name} could not be dumped, the copy in the backup is old")
+        self.restic("unlock", "--quiet")  # only locks left by a run that was cut off
+        code = self.save("--quiet")
+        if code == 3:  # often a file that was deleted meanwhile
+            code = self.save("--quiet")
+        if code == 3:
+            self.missing.append("some files could not be read")
+        elif code != 0:
+            raise NotNow(f"nothing was saved (restic error {code})")
+        self.stamp("ok").touch()
+        self.stamp("failing").unlink(missing_ok=True)
+        if self.stamp("late").exists():
+            alert(f"Backup works again: {self.name}", "Everything is saved.")
+            self.stamp("late").unlink()
+        self.report_missing()
+
+    def report_missing(self) -> None:
+        told, text = self.stamp("missing"), "\n".join(dict.fromkeys(self.missing))
+        if not text:
+            told.unlink(missing_ok=True)
+        elif not told.exists() or told.read_text() != text or time.time() - told.stat().st_mtime > 7 * DAY:
+            alert(f"Backup problem: {self.name}", f"Saved, but: {text}")
+            told.write_text(text)
+
+    def failed(self, reason: str) -> None:
+        """Says so once, when the last backup is too old."""
+        print(reason, file=sys.stderr)
+        now, last, failing, late = time.time(), self.stamp("ok"), self.stamp("failing"), self.stamp("late")
+        if not failing.exists():
+            failing.touch()
+        first = failing.stat().st_mtime
+        saved = last.stat().st_mtime if last.exists() else first
+        if not late.exists() and now - saved > LATE and now - first > TRIED:
+            alert(f"Backup problem: {self.name}", f"No backup for {(now - saved) / 3600:.0f} hours: {reason}")
+            late.touch()
+
+    def check(self) -> None:
+        self.restic("unlock", "--quiet")
+        if self.restic("forget", "--quiet", "--prune", "--tag", self.name, *KEEP).returncode != 0:
+            raise Problem("old versions could not be removed")
+        if self.restic("check", "--quiet", "--read-data-subset=2%").returncode != 0:
+            raise Problem("the backup is damaged")
+        self.open_random_files()
+        self.stamp("checked").touch()
+
+    def open_random_files(self) -> None:
+        listing = self.restic("ls", "latest", "--tag", self.name, "--json", capture=True)
+        if listing.returncode != 0:
+            raise Problem("the list of files could not be read")
+        rows = [json.loads(row) for row in listing.stdout.splitlines()]
+        # Newer than the backup, or gone: nothing to compare with.
+        files = []
+        for row in rows:
+            path = Path(row.get("path", ""))
+            if row.get("type") != "file" or row.get("size", 0) > SAMPLE_MAX or not path.is_file():
+                continue
+            saved = time.mktime(time.strptime(row["mtime"][:19], "%Y-%m-%dT%H:%M:%S"))
+            local = time.mktime(time.localtime(path.stat().st_mtime))
+            if abs(saved - local) < 1 and path.stat().st_size == row.get("size", 0):
+                files.append(path)
+        if not files:
+            raise Problem("no file in the backup could be compared")
+        chosen = random.sample(files, min(SAMPLE, len(files)))
+        for path in chosen:
+            dump = self.restic("dump", "--tag", self.name, "latest", str(path), capture=True)
+            if dump.returncode != 0 or dump.stdout != path.read_bytes():
+                raise Problem(f"{path} is not the same in the backup")
+        print(f"{len(chosen)} random files opened from the backup, all the same")
+
+
+def main() -> int:
+    if len(sys.argv) != 3 or sys.argv[1] not in ("list", "init", "run", "check"):
+        print(__doc__)
+        return 2
+    command, name = sys.argv[1:]
+    try:
+        job = BackupSet(name)
+        if command == "list":
+            return job.save("--dry-run", "--verbose=1")
+        if job.drive_missing():
+            return 0
+        if command == "init":
+            return job.restic("init").returncode
+        if command == "check":
+            job.check()
+            return 0
+        try:
+            job.run()
+        except NotNow as reason:
+            job.failed(str(reason))
+            return 75
+    except Problem as problem:
+        alert(f"Backup problem: {name}", str(problem))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

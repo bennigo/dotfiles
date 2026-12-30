@@ -1,0 +1,10 @@
+[Unit]
+Description=Remove old versions of the backup and test it: %i
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/backup-home check %i
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle

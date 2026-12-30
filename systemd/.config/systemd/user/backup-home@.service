@@ -1,0 +1,17 @@
+[Unit]
+Description=Encrypted backup: %i
+# Holuhraun out of reach or the password not unlocked: again in an hour, at most 6 times
+StartLimitIntervalSec=10h
+StartLimitBurst=6
+
+[Service]
+Type=oneshot
+# Tells the user itself (see backup-home), so no notify-failure here.
+ExecStart=%h/.local/bin/backup-home run %i
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+TimeoutStartSec=6h
+Restart=on-failure
+RestartSec=1h
+RestartMode=direct
+Nice=10
+IOSchedulingClass=idle
