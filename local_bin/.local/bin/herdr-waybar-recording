@@ -1,0 +1,45 @@
+#!/bin/bash
+# herdr-waybar-recording — Waybar module for record-desktop.sh.
+# Three states:
+#   idle      — green glyph, always visible when not recording
+#   recording — red glyph + "REC"
+#   paused    — yellow glyph + "PAUSED" (capture frozen with SIGSTOP)
+# State lives in ~/.cache/record-desktop (pid / profile / file / stop_at / paused).
+set -eu
+
+STATE="${HOME}/.cache/record-desktop"
+PID_FILE="$STATE/pid"
+PROFILE_FILE="$STATE/profile"
+FILE_FILE="$STATE/file"
+STOP_AT_FILE="$STATE/stop_at"
+PAUSED_FILE="$STATE/paused"
+
+emit(){ python3 -c "import json,sys;print(json.dumps({'text':sys.argv[1],'tooltip':sys.argv[2],'class':sys.argv[3]}))" "$1" "${2:-}" "${3:-}"; }
+
+# --- recording (or paused) ---
+if [[ -f "$PID_FILE" ]]; then
+    pid=$(cat "$PID_FILE" 2>/dev/null || true)
+    if [[ -n "${pid:-}" ]] && kill -0 "$pid" 2>/dev/null; then
+        profile=$(cat "$PROFILE_FILE" 2>/dev/null || echo "general")
+        elapsed=$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ')
+        outfile=$(cat "$FILE_FILE" 2>/dev/null || true)
+        size=$(du -h "$outfile" 2>/dev/null | cut -f1)
+        size=${size:-?}
+
+        if [[ -f "$PAUSED_FILE" ]]; then
+            emit "󰑊 PAUSED" "⏸ Paused (${profile}) — ${elapsed} · ${size}\nmiddle-click: resume · left-click: stop" "paused"
+        else
+            tip="🔴 Recording (${profile}) — ${elapsed} · ${size}"
+            if [[ -f "$STOP_AT_FILE" ]]; then
+                stop_at=$(cat "$STOP_AT_FILE" 2>/dev/null || echo 0)
+                rem=$(( stop_at - $(date +%s) ))
+                (( rem > 0 )) && tip="${tip} · auto-stop in ${rem}s"
+            fi
+            emit "󰑊 REC" "${tip}\nleft-click: stop · middle-click: pause · right-click: status" "recording"
+        fi
+        exit 0
+    fi
+fi
+
+# --- idle ---
+emit "󰑊" "Not recording — left-click to start\nright-click: status" "idle"

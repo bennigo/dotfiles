@@ -1,0 +1,33 @@
+# meeting-audio-transcribe.service
+#
+# Systemd user service that runs the watch-meeting-audio.sh script to
+# auto-transcribe any audio file dropped into ~/meeting-audio/inbox/
+# (typically via Syncthing from the Android phone).
+#
+# Install:
+#   cp .claude/data/meeting-audio-systemd/meeting-audio-transcribe.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now meeting-audio-transcribe.service
+#
+# Check status:
+#   systemctl --user status meeting-audio-transcribe
+#   tail -f ~/.cache/meeting-transcribe.log
+
+[Unit]
+Description=Watch ~/meeting-audio/inbox for recordings to transcribe
+Documentation=file:///home/bgo/notes/bgovault/2.Areas/AI_Tools/1776611000-meeting-recording-pipeline.md
+
+[Service]
+Type=simple
+ExecStart=%h/notes/bgovault/.scripts/watch-meeting-audio.sh
+Restart=on-failure
+RestartSec=10
+
+# Environment — yt-transcribe, faster-whisper, CUDA all live in user paths
+Environment="PATH=%h/.local/bin:%h/.local/share/uv/tools/yt-transcribe/bin:/usr/local/bin:/usr/bin:/bin"
+
+# Give the service a modest nice/priority so it doesn't starve interactive work
+Nice=5
+
+[Install]
+WantedBy=default.target

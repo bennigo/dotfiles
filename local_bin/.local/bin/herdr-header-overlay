@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# herdr-header-overlay — toggle a live, Sway-floating header overlay.
+# Top of screen, centered at 95% width, sticky, no focus grab.
+#
+# Usage:  herdr-header-overlay       toggle on/off
+#         herdr-header-overlay --off force-stop
+
+set -euo pipefail
+
+TITLE="herdr-header-overlay"
+APP_ID="herdr-header-overlay"
+
+stop_it() { pkill -f "foot.*${TITLE}" 2>/dev/null || true; }
+
+case "${1:-toggle}" in
+    --off|--stop) stop_it; exit 0 ;;
+esac
+
+if pgrep -f "foot.*${TITLE}" >/dev/null 2>&1; then
+    stop_it; exit 0
+fi
+
+foot --title "$TITLE" --app-id "$APP_ID" ~/.local/bin/herdr-header &
+sleep 0.3
+
+# 95% width, centered horizontally, top of screen
+swaymsg "[app_id=\"${APP_ID}\"]" resize set width 95 ppt height 105 px 2>/dev/null || true
+
+python3 -c "
+import json, subprocess
+app = '$APP_ID'
+out = json.loads(subprocess.run(['swaymsg','-t','get_outputs'], capture_output=True, text=True).stdout)
+focused = next((o for o in out if o.get('focused')), out[0])
+x = int(focused['rect']['width'] * 0.025)
+subprocess.run(['swaymsg', f'[app_id={app}] move position {x} 0'], capture_output=True)
+subprocess.run(['swaymsg', 'focus prev'], capture_output=True)
+" 2>/dev/null || true
+
+disown

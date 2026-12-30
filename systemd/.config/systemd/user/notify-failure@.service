@@ -1,0 +1,7 @@
+[Unit]
+Description=Desktop alert: %i failed
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/notify-unit-failure %i
+UnsetEnvironment=SSH_AUTH_SOCK

@@ -1,0 +1,18 @@
+#!/bin/bash
+# whisper-file — transcribe an audio file to Icelandic text (faster-whisper large-v3)
+# Usage: whisper-file <audio-file>   → transcript on stdout
+# Used by the phone's say-eldey pipeline (Termux records → scp here → clipboard back)
+set -euo pipefail
+
+F="${1:?Usage: whisper-file <audio-file>}"
+[ -s "$F" ] || { echo "empty/missing audio file: $F" >&2; exit 1; }
+
+YT_VENV="$HOME/.local/share/uv/tools/yt-transcribe"
+PYTHON="$YT_VENV/bin/python"
+[ -x "$PYTHON" ] || { echo "yt-transcribe venv not found (uv tool install yt-transcribe)" >&2; exit 1; }
+
+"$PYTHON" -c "
+from yt_transcribe.transcriber import transcribe
+r = transcribe(audio_path='$F', model='large-v3', language='is')
+print(r.text)
+"

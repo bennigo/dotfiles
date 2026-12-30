@@ -1,0 +1,11 @@
+[Unit]
+Description=Monthly UNGA verbatim catch-up (un-ga-catchup.service)
+
+[Timer]
+# First day of each month, 04:11 local — off-peak, after morning pipelines
+OnCalendar=*-*-01 04:11:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

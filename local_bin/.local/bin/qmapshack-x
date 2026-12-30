@@ -1,0 +1,4 @@
+#!/bin/sh
+# Wrapper: force XWayland to avoid Qt6 Wayland crash in QMapShack 1.20.0
+# Fixed in 1.20.2+ — remove this wrapper after upgrading
+exec env QT_QPA_PLATFORM=xcb /usr/bin/qmapshack "$@"

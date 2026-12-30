@@ -26,6 +26,8 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | `run_swappy.sh` | Clipboard image annotation/editing |
 | `print-md` | Markdown → print (default) / `--pdf` / `--docx` / `--view` (zathura preview; Typst ≈1 s) via `pandoc -d md-{pdf,typst,docx}`; `--typst`/`--latex` pick the PDF engine — defaults + Obsidian filter in stow pkg `pandoc` (`~/.local/share/pandoc/`): `lang: is`, wikilinks → text, callouts → labelled quotes, first `#` → title. Exports go to `~/Documents/md-export` (`-o`/`$MD_EXPORT_DIR`) |
 | `zathura-tabs` | Open a directory's PDFs (or explicit files) as Sway tabs on workspace `pdfs`; Super+h/l switches documents while ordinary Zathura stays in the scratchpad |
+| `clip2path` | Paste in kitty: text as text, an image as the path of a saved file |
+| `sat-viewer`, `sat` | Newest satellite images from the vault, in the Sway scratchpad or in the terminal |
 
 ### Voice / Speech
 | Script | Purpose |
@@ -34,6 +36,7 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | `phone-transcribe` | Phone audio on stdin → Icelandic large-v3 transcription only on stdout; uses yt-transcribe venv, deletes temporary laptop audio. Android client source: `local_bin/.local/share/phone-voice/say-eldey.sh`; download copy exposed as `~/say-eldey.sh`. Termux:Widget foreground toggle records (max 120s), sends via Tailscale SSH, copies transcript to phone clipboard without submitting a prompt. Needs Termux:API, openssh, util-linux (flock). Failed transcription preserves audio for retry; latest text stays in phone `~/.local/state/say-eldey/last-transcript.txt`. |
 | `read-aloud` | TTS with piper (Python, runs in the piper-tts uv venv via sh/python polyglot). Detects language per paragraph (lingua): Icelandic → `ugla`/`bui`, English → `lessac`; other languages translated first (Claude Haiku `claude-haiku-5-5`, ollama fallback; `--local` = ollama only) into `--to en` (default) or `--to is`, one batch ahead of the voice. Input: file (.md/.pdf/.docx/.odt/.html), stdin or primary selection. PDFs with <20 words of text layer (scans, text-as-outlines) are OCR'd: `pdftoppm -r 300` + `tesseract -l isl+eng` per page in parallel (`READ_ALOUD_OCR_LANGS`), then paragraphs that are <70% real words (figure labels, formulas) are dropped. Second call stops (toggle, session/process group). `--print` dry run, `--fg`, `--rate`, `--voice`, `--en-voice`, `--lang`, `--no-translate`. `--pause` toggles SIGSTOP/SIGCONT on the group. Icelandic is normalized with Miðeind `tokenizer` (abbreviations expanded so "kl."/"t.d." neither get spelled nor end sentences; dates/ordinals → "tólfta desember", "þriðja lið"; %/kr., units via `UNITS`/`_BASE` declined by the preceding preposition or object-taking verb via `PREP_CASE` — "frá tveimur millimetrum", "kostar eina krónu"; 1–4 and 21–94 ending in 1–4 spelled in gender+case; "um" deliberately kept nominative ("er um tveir millimetrar")) and spoken sentence by sentence with `length_scale 1.08`, `noise_w 0.9`; 0.35 s pause per sentence, +0.3 s per paragraph (A/B-chosen 2026-12-09). Stdin is read only when it is a pipe/file (sway gives /dev/null). Sway: `$mod+Alt+r` read/stop, `$mod+Alt+Shift+r` (→ is), `$mod+Alt+p` pause |
 | `piper-speak` | speech-dispatcher → piper bridge (`sd_generic`, see `speech-dispatcher/`): text on stdin, `<voice> <rate 0..200>` → `pw-play --raw`. Icelandic voices: text goes through `read-aloud --normalize` (same normalization) and piper gets `length_scale ×1.08`, `noise_w 0.9`, `--sentence-silence 0.35`. Gives Firefox Narrate / `spd-say` / Orca the Icelandic voices |
+| `whisper-file` | Icelandic text from one audio file (used from the phone) |
 
 ### Writing
 | Script | Purpose |
@@ -96,11 +99,13 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | Script | Purpose |
 |--------|---------|
 | `pi-local` | Run Pi on a local Ollama model with a lean context: `pi-local [model] [pi options]`, alias `pil`. Drops extensions, skills, templates and context files and keeps four tools, so ~1.4K tokens go out before the first prompt instead of ~26K in full Pi, which starves a 32K model. `--rules` loads AGENTS.md/CLAUDE.md (~10K more), `--list`, `--dry-run`, `PI_LOCAL_MODEL`, `PI_LOCAL_TOOLS`. A model that declares no tool support in Ollama starts chat only. Default `nemotron-3.5-bolt-e4b-32k`. Three traps it removes: a bare pull runs at Ollama's 4096 default (`--ctx MODEL` makes a copy with `num_ctx 32768`), a model missing from `models.json` gets a one-token reply (it is registered on first launch, with summarization thresholds to fit its window), and a resident 7 GB model squeezes the next one (others are stopped first). `--list` tabulates tools, thinking, window and registration for every installed model. Loads `extensions/local-models.ts`, so `/locals` and Ctrl+8 / Ctrl+9 work in a lean session. See `pi/CLAUDE.md` |
+| `reapply-pi-patch.sh` | After `pi update`: makes Pi remember a key from `pass` instead of asking for every call |
 
 ### Audio / Notifications
 | Script | Purpose |
 |--------|---------|
 | `spotify-notify` | Spotify track change notifications via playerctl + notify-send |
+| `notify-unit-failure` | Shows a failed job and its last error lines, long strings hidden. Started by `notify-failure@.service` |
 
 ### System / Utility
 | Script | Purpose |
@@ -116,6 +121,9 @@ Executable scripts deployed to `~/.local/bin/` via GNU Stow.
 | `recovery-stick` | `write DIR [--extra FILE]` puts the private GPG key (still passphrase-locked), the `pass` folder, the same for the locked store if there is one, README and checksums on a USB stick, then opens every password using only the stick; `test DIR` repeats that. Keeps the previous copy, refuses keys without a passphrase and drives that are not removable. Two sticks, one away from home. Tests with made-up keys: `tests/test_recovery_stick.py` |
 | `refill-stick` | `sudo bash ~/.local/bin/refill-stick IMAGE.iso /dev/disk/by-id/usb-…` erases a USB stick, writes a signature-checked Ubuntu image, reads it back, and adds an empty `RECOVERY` partition for `recovery-stick`. Asks for `ERASE` first; refuses `/dev/sdX` names and disks over 70 GB. `--resume` skips the writing, `--no-header` goes on without the LUKS header in `/dev/shm`, `--test IMAGE FILE` runs it on a file. Uses `gnudd`: with Ubuntu's default (uutils) `dd` the direct read-back from a real stick came back empty (2026-12-27, cause not confirmed) |
 | `router-watch` | Python, `router-watch.timer` every 15 min: one read-only SSH call to the home router, compared with the last run. Urgent (changed setting, firmware, SSH keys, firewall rules, listening ports, accounts, cron, password login, admin login from outside the LAN, remote-access change, router refusing our key) → centred Mako alert that stays until clicked (`[app-name=router-watch]`). Routine (new device, failed logins, outside key logins, restart) → `router-watch digest`, sent Mondays by `router-watch-digest.timer`. `--accept` records a planned change without alerting; `events`, `devices`, `test-alert`. Settings come from an allow-list, so no password or WiFi key leaves the router. Config `~/.config/home-network/router-watch.conf` (host, port, `new_device_urgent`), state `~/.local/state/home-network/watch/`: both outside the repo. Away from home it exits quietly (needs the router's SSH host key and its MAC as default gateway). On a machine without a screen: `key` (a key file instead of the agent) and `ntfy` (alerts to the phone) in the config. Such a key is limited on the router to `/jffs/router-watch.sh`, made with `router-watch router-script`: write it again when `REMOTE_SCRIPT` changes. Tests: `tests/test_router_watch.py` |
+| `sandbox-grants-diff` | What snap and flatpak programs may do, compared with last time |
+| `herdr-header-overlay`, `herdr-waybar-recording` | Header on top of the screen; recording status for waybar |
+| `qmapshack-x` | QMapShack under XWayland, until 1.20.2 |
 
 ### Passwords
 | Script | Purpose |

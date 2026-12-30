@@ -48,6 +48,12 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `kanshi-hotplug.service` | Simple | `enable --now` | Reloads kanshi when the set of connected screens changes (sway `output` events, 3 s debounce, fingerprint excludes positions → no loop) |
 | `ac-unplug-watch.service` | Simple | `enable --now` | Clears the Waybar keep-awake flag on AC unplug (`udevadm monitor`, no root). See `sway/.config/sway/CLAUDE.md` → "Lid Switch" |
 | `claude-rc@.service` | Template (instance = escaped path) | `enable --now "claude-rc@$(systemd-escape --path DIR).service"` | Claude Code Remote Control server in DIR — start new laptop sessions from the phone/claude.ai/code. See `claude-code/CLAUDE.md` → "Remote Control" |
+| `notify-failure@.service` | Template | via `OnFailure=` | Shows on the screen that a job failed. Jobs use it through `NAME.service.d/50-notify-failure.conf` |
+| `sandbox-grants-diff.timer` | Timer | `enable --now` | Mondays 09:30: what snap and flatpak programs may do, compared with last week |
+| `un-ga-catchup.timer` | Timer | `enable --now` on one machine | 1st of the month 04:11: UN speeches into the vault (script in the vault) |
+| `zotero-fix-titles.timer` | Timer | `enable --now` | 12:30: fixes titles in Zotero and its search index (script in the vault) |
+| `meeting-audio-transcribe.service` | Long-running | `enable --now`, needs the graphics card | Transcribes recordings in `~/meeting-audio/inbox` (script in the vault) |
+| `excalidraw-canvas.service` | Long-running | `enable --now` | Drawing server for the excalidraw skill, localhost:3000 |
 
 ## Upgrading herdr (stop → update → start)
 

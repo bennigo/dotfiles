@@ -1,0 +1,15 @@
+[Unit]
+Description=Diff snap and flatpak permissions against last week
+# notify-send needs the desktop session.
+After=graphical-session.target
+StartLimitIntervalSec=1d
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/sandbox-grants-diff
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+UnsetEnvironment=SSH_AUTH_SOCK
+# A run fails when the notification could not be shown; try again later.
+Restart=on-failure
+RestartSec=10min

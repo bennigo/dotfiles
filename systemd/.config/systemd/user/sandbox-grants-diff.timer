@@ -1,0 +1,10 @@
+[Unit]
+Description=Diff snap and flatpak permissions against last week (timer)
+
+[Timer]
+OnCalendar=Mon *-*-* 09:30:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Monthly UNGA verbatim catch-up (sessions 80-81, grows as UN publishes)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/bgo/notes/bgovault/.scripts/morning-enrich/un-ga-catchup.sh
+# The script is idempotent and self-pacing; generous timeout for slow months
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle

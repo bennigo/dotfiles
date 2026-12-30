@@ -1,0 +1,15 @@
+[Unit]
+Description=Fix Zotero "Link" titles and rebuild semantic index
+After=network-online.target
+StartLimitIntervalSec=1d
+StartLimitBurst=7
+
+[Service]
+# gpg-agent locked or offline: retry hourly
+Restart=on-failure
+RestartSec=1h
+Type=oneshot
+ExecStart=/home/bgo/notes/bgovault/.scripts/zotero-fix-and-reindex.sh
+Environment=PATH=/home/bgo/.local/bin:/usr/bin:/bin
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Quick inline satellite imagery viewer. Wraps sat-viewer --inline.
+# Usage: sat [N]  — show latest N images (default: 1)
+exec sat-viewer --inline "${1:-1}"

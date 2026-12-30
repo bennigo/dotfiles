@@ -1,0 +1,58 @@
+#!/bin/bash
+## Security // Diff snap and flatpak permissions against last week ##
+#
+# An update that silently gains an interface or a filesystem grant is the signal.
+# State in ~/.local/state/sandbox-grants/:
+#   current.txt          last accepted snapshot
+#   changes-<date>.diff  one file per run that found a difference
+#
+# Like integrity-snapshot.sh: notify first, then accept the new state, so a
+# notification that could not be shown is repeated on the next run.
+
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+STATE="${SANDBOX_GRANTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/sandbox-grants}"
+mkdir -p "$STATE" && chmod 700 "$STATE"
+NEW=$(mktemp)
+trap 'rm -f "$NEW"' EXIT
+
+{
+    # Plain assignments so a failing snapd/flatpak aborts the run (set -e)
+    # instead of recording an empty list as the new normal.
+    snaps=$(/usr/bin/snap connections)
+    echo "# snap connections"
+    tail -n +2 <<<"$snaps" | tr -s ' ' | sort
+
+    apps=$(flatpak list --app --columns=application,installation)
+    while IFS=$'\t' read -r app inst; do
+        [[ -n "$app" ]] || continue
+        echo "# flatpak $app ($inst)"
+        flatpak info "--$inst" --show-permissions "$app" | sed '/^$/d' | sed "s|^|$app  |"
+        echo "# flatpak $app overrides"
+        { flatpak override --user --show "$app"; flatpak override --system --show "$app"; } |
+            sed '/^$/d' | sed "s|^|$app override  |"
+    done < <(sort <<<"$apps")
+} >"$NEW"
+
+if [[ ! -f "$STATE/current.txt" ]]; then
+    cp "$NEW" "$STATE/current.txt"
+    echo "sandbox-grants: baseline recorded ($(wc -l <"$NEW") lines)"
+    exit 0
+fi
+
+if diff -U0 "$STATE/current.txt" "$NEW" >"$STATE/.diff"; then
+    rm -f "$STATE/.diff"
+    echo "sandbox-grants: no change"
+    exit 0
+fi
+
+changes=$(grep -E '^[+-][^+-]' "$STATE/.diff" || true)
+gained=$(grep -c '^+' <<<"$changes" || true)
+echo "$changes"
+urgency=normal
+[[ $gained -gt 0 ]] && urgency=critical
+notify-send -u "$urgency" -t 60000 -a sandbox-grants -- "Sandbox grants changed (+$gained)" \
+    "$(head -12 <<<"$changes")"
+mv "$STATE/.diff" "$STATE/changes-$(date +%F).diff"
+cp "$NEW" "$STATE/current.txt"

@@ -1,0 +1,15 @@
+[Unit]
+Description=Excalidraw MCP Canvas Server (localhost:3000)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/bgo/.local/share/mcp-excalidraw
+Environment=PORT=3000
+Environment=HOST=localhost
+ExecStart=/home/bgo/.local/share/fnm/node-versions/v22.19.0/installation/bin/node dist/server.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

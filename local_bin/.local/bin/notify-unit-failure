@@ -1,0 +1,14 @@
+#!/bin/bash
+## Security // Desktop alert when a background job has given up ##
+#
+# Started by notify-failure@.service, which jobs name in OnFailure=.
+# Shows the unit and its last log lines; long tokens are masked.
+set -uo pipefail
+unit="${1:?unit name}.service"
+last=$(journalctl --user -u "$unit" -n 40 -o cat --no-pager 2>/dev/null |
+    grep -iE 'error|fatal|fail|denied|timeout|timed out|not set|could not|cannot' |
+    grep -vE "^(Failed to start|Starting |Stopped |$unit: )" | tail -3 |
+    sed -E 's/\x1b\[[0-9;]*m//g; s/[A-Za-z0-9_-]{24,}/<...>/g' | cut -c1-160)
+echo "$unit gave up: ${last:-no error line found}"
+notify-send -u critical -t 60000 -a unit-failure -- "Job failed: ${unit%.service}" \
+    "${last:-No error line in the log.}"$'\n'"journalctl --user -u $unit"

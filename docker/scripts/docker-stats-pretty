@@ -18,8 +18,8 @@ else
   CONTAINERS="$@"
 fi
 
-# Clear screen and show header
-clear
+# Clear screen and show header (using ANSI escape sequences for portability)
+printf '\033[2J\033[H'
 echo -e "${BLUE}╔══════════════════════════════════════════════════════════════════════════════╗${NC}"
 echo -e "${BLUE}║                        Docker Container Statistics                          ║${NC}"
 echo -e "${BLUE}╚══════════════════════════════════════════════════════════════════════════════╝${NC}"

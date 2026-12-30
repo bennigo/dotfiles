@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Toggle satellite imagery viewer in Sway scratchpad.
+#
+# Usage:
+#   sat-viewer              # Toggle scratchpad (show/hide)
+#   sat-viewer <file...>    # Open specific files
+#   sat-viewer --latest     # Open latest imagery from vault
+#   sat-viewer --latest N   # Open latest N images
+#   sat-viewer --inline     # Show latest image inline in kitty terminal
+#
+# Sway keybind: $mod+y
+
+set -euo pipefail
+
+VAULT_IMAGERY="${HOME}/notes/bgovault/Assets/imagery"
+MARK="sat_viewer"
+DEFAULT_COUNT=8
+
+# Check if marked window exists
+window_exists() {
+    swaymsg -t get_tree 2>/dev/null | grep -q "\"marks\":\[\"${MARK}\"\]"
+}
+
+# --- Inline mode: show in terminal or pop open imv ---
+if [[ "${1:-}" == "--inline" ]]; then
+    count="${2:-1}"
+    mapfile -t files < <(ls -t "$VAULT_IMAGERY"/*.png 2>/dev/null | head -n "$count")
+    if [[ ${#files[@]} -eq 0 ]]; then
+        echo "No imagery in $VAULT_IMAGERY"
+        exit 1
+    fi
+
+    # Detect if we're in a real kitty graphics-capable terminal
+    # If not (piped, Claude Code, ssh, etc.) — just open imv
+    if [[ -t 1 ]] && kitten icat --detect-support &>/dev/null; then
+        for f in "${files[@]}"; do
+            echo -e "\033[1m$(basename "$f")\033[0m"
+            kitten icat --align left "$f"
+            echo
+        done
+    else
+        # Pop open imv as a floating window — works from any context
+        echo "Opening ${#files[@]} image(s) in imv..."
+        for f in "${files[@]}"; do
+            echo "  $(basename "$f")"
+        done
+        imv -w "sat-viewer" -d "${files[@]}" &
+        disown
+    fi
+    exit 0
+fi
+
+# --- Scratchpad toggle mode ---
+
+# No args: toggle existing window
+if [[ $# -eq 0 ]]; then
+    if window_exists; then
+        swaymsg "[con_mark=\"${MARK}\"] scratchpad show" 2>/dev/null
+        exit 0
+    fi
+    # No window exists — open latest
+    set -- --latest
+fi
+
+# Collect files
+files=()
+if [[ "${1:-}" == "--latest" ]]; then
+    count="${2:-$DEFAULT_COUNT}"
+    if [[ -d "$VAULT_IMAGERY" ]]; then
+        mapfile -t files < <(ls -t "$VAULT_IMAGERY"/*.png 2>/dev/null | head -n "$count")
+    fi
+    if [[ ${#files[@]} -eq 0 ]]; then
+        notify-send "sat-viewer" "No imagery in $VAULT_IMAGERY" -u normal
+        exit 1
+    fi
+else
+    files=("$@")
+fi
+
+# Kill existing viewer if re-launching with new files
+if window_exists; then
+    swaymsg "[con_mark=\"${MARK}\"] kill" 2>/dev/null || true
+    sleep 0.3
+fi
+
+# Launch imv with a unique title for sway matching
+imv -w "sat-viewer" -d "${files[@]}" &
+IMV_PID=$!
+
+# Wait for window to appear, then mark it and move to scratchpad
+for _ in {1..20}; do
+    sleep 0.15
+    if swaymsg -t get_tree 2>/dev/null | grep -q '"name":"sat-viewer"'; then
+        swaymsg "[title=\"sat-viewer\"] mark ${MARK}, move scratchpad, scratchpad show" 2>/dev/null
+        exit 0
+    fi
+done
+
+echo "Warning: imv window not detected after 3s (PID: $IMV_PID)" >&2

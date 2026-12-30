@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Zotero title fix daily at midday
+
+[Timer]
+# Midday, when gpg-agent is unlocked (at night pass timed out, BGÓ 2026-11-09)
+OnCalendar=*-*-* 12:30:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
