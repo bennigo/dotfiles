@@ -33,6 +33,7 @@ STATE = Path(os.environ.get("STATE_DIRECTORY", HOME / ".local/state/daily-watch-
 NOW = int(os.environ.get("DAILY_WATCH_NOW", time.time()))
 PAUSE = float(os.environ.get("DAILY_WATCH_PAUSE", "60"))
 ONLINE = os.environ.get("DAILY_WATCH_ONLINE", "1.1.1.1:443")
+SSH_PORT = int(os.environ.get("DAILY_WATCH_SSH_PORT", "22"))
 NAME = os.uname().nodename
 AGAIN = 7 * DAY
 BACKUP_LATE = 26 * HOUR
@@ -94,6 +95,15 @@ def answers(host: str, port: int) -> bool:
 # --- the home server ---
 
 
+def is_on(machine: str) -> bool:
+    """Asks Tailscale for the address: names and home addresses fail while the work VPN is on there."""
+    try:
+        known = run("tailscale", "ip", "-4", machine, timeout=10).split()
+    except (OSError, subprocess.SubprocessError):
+        known = []
+    return any(answers(address, SSH_PORT) for address in [*known, machine])
+
+
 def backups(_: dict) -> Findings:
     """By the newest snapshot file: needs no password, so it also works after a restart."""
     found = {}
@@ -107,7 +117,7 @@ def backups(_: dict) -> Findings:
         when = time.strftime("%d %b %H:%M", time.localtime(max(times)))
         if age > BACKUP_OFF:
             found[f"backup-old {name}"] = f"No backup of {name} since {when}. Is it off, away or broken?"
-        elif age > BACKUP_LATE and answers(name, 22):
+        elif age > BACKUP_LATE and is_on(name):
             found[f"backup {name}"] = f"{name} is on, but its last backup is from {when}."
     return found
 
@@ -231,7 +241,7 @@ def work(_: dict) -> Findings:
             places.setdefault(common, repo)
             commits, before, _ = total.get(common, (set(), 0, remote))
             total[common] = (commits | loose, before + changed, remote)
-    for common, (commits, changed, remote) in total.items():
+    for common, (commits, changed, remote) in sorted(total.items(), key=lambda x: (-len(x[1][0]), -x[1][1])):
         main = common.parent if common.name == ".git" else places[common]  # a submodule keeps its .git elsewhere
         name = str(main.relative_to(HOME)) if main.is_relative_to(HOME) else str(main)
         in_backup = any(main == path or path in main.parents for path in saved)
@@ -272,8 +282,10 @@ def text_of(found: Findings) -> str:
     """One line each, but repositories together: there can be many."""
     rows = [text for key, text in found.items() if key.split()[0] not in TOGETHER]
     for kind, title in TOGETHER.items():
-        if names := sorted(text for key, text in found.items() if key.split()[0] == kind):
+        if names := [text for key, text in found.items() if key.split()[0] == kind]:
             rows.append(f"{title}: {short(names)}.")
+            if len(names) > 6:
+                rows.append("See all of them on that machine: daily-watch work --print")
     return "\n".join(rows)
 
 

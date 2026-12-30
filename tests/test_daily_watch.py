@@ -42,6 +42,7 @@ class Machine:
             f'[ "$2" = show ] && {{ cat "{tmp}/state-$5" 2>/dev/null || echo inactive; }} || cat "{tmp}/timers"',
         )
         self.command("journalctl", f'cat "{tmp}/worked-$3" 2>/dev/null || true')
+        self.command("tailscale", "exit 1")
         self.tmp, self.online = tmp, f"127.0.0.1:{self.port}"
 
     def command(self, name: str, text: str) -> None:
@@ -99,6 +100,7 @@ class Machine:
             "DAILY_WATCH_NOW": str(int(self.now + later * DAY)),
             "DAILY_WATCH_PAUSE": "0",
             "DAILY_WATCH_ONLINE": self.online,
+            "DAILY_WATCH_SSH_PORT": str(self.port),
             "GIT_CONFIG_GLOBAL": "/dev/null",
         }
         done = subprocess.run([SCRIPT, kind, *args], env=env, capture_output=True, text=True, check=False)
@@ -138,6 +140,13 @@ def test_old_backup(machine: Machine) -> None:
     assert "No backup of" in machine.run("server", later=9)  # and again after a week
     machine.file(snapshots / "3", days=-9)
     assert machine.run("server", later=9.1) == ""
+
+
+def test_old_backup_of_a_machine_that_is_on(machine: Machine) -> None:
+    machine.file(machine.home / "backup/no-such-machine.invalid/snapshots/1", days=1.5)
+    assert machine.run("server") == ""
+    machine.command("tailscale", '[ "$3" = no-such-machine.invalid ] && echo 127.0.0.1')
+    assert "no-such-machine.invalid is on, but its last backup is from" in machine.run("server")
 
 
 def test_empty_backup_place(machine: Machine) -> None:
@@ -237,6 +246,17 @@ def test_worktrees_count_once_with_their_repository(machine: Machine) -> None:
     machine.git(machine.home / "work/a-side", "commit", "-q", "--allow-empty", "-m", "old", days=2)
     machine.file(machine.home / "work/a-side/new.txt", days=2)
     assert "server: work/a (1 commits, 1 files)." in machine.run("work")
+
+
+def test_most_commits_come_first(machine: Machine) -> None:
+    machine.config("backup/pc/include", "work")
+    for number, name in enumerate("abcdefgh"):
+        repo = machine.repo(f"work/{name}")
+        for _ in range(number + 1):
+            machine.git(repo, "commit", "-q", "--allow-empty", "-m", "old", days=2)
+    text = machine.run("work")
+    assert "server: work/h (8 commits), work/g (7 commits)" in text
+    assert "work/c (3 commits) and 2 more.\nSee all" in text
 
 
 def test_work_outside_the_backup(machine: Machine) -> None:
