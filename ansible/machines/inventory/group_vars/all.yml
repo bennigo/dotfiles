@@ -12,6 +12,7 @@ job_owner:
   vault-sync: holuhraun
   mail-fetch: holuhraun
   update-watch: holuhraun
+  daily-watch-server: holuhraun
   # eldey has no modules: turn a job off there by hand before giving it to another machine.
   router-watch: holuhraun
   router-watch-digest: holuhraun

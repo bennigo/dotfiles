@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""daily-watch: tell the phone when a spare machine would not be ready. Quiet when all is well.
+
+  daily-watch server [--print]   on the home server: age of each backup in ~/backup, own jobs, git servers, disk space
+  daily-watch work [--print]     on the work machine: work over a day old that is on no git server, and is the server on?
+
+Says each thing once, and again every 7 days while it lasts. --print shows it all, and sends and remembers nothing.
+Never commits, merges or pushes. "server" does fetch in the clones, so that they know what is new.
+
+Settings, all optional, in ~/.config/daily-watch/:
+  jobs     timers that must work on this machine, one per line (written by Ansible)
+  ignore   folders where repositories are left out, one per line, from the home folder
+The address for alerts is in ~/.config/backup/alert-url. Without it: the ntfy server on this machine.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import urlsplit
+
+HOUR, DAY = 3600, 86400
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
+STATE = Path(os.environ.get("STATE_DIRECTORY", HOME / ".local/state/daily-watch"))
+NOW = int(os.environ.get("DAILY_WATCH_NOW", time.time()))
+PAUSE = float(os.environ.get("DAILY_WATCH_PAUSE", "60"))
+ONLINE = os.environ.get("DAILY_WATCH_ONLINE", "1.1.1.1:443")
+NAME = os.uname().nodename
+AGAIN = 7 * DAY
+BACKUP_LATE = 26 * HOUR
+BACKUP_OFF = 3 * DAY  # a machine that is off makes no new work: a weekend is no reason to worry
+FINISHED = "MESSAGE_ID=39f53479d3a045ac8e11786248231fbf"  # systemd: the job ended well
+SKIP = {".git", ".cache", "node_modules", ".venv", "venv", "snap", "mnt", "go", "ki-idkendur", "plugins", ".cargo"}
+CLONES = ("work", "git", "personal", "gps-data")
+GIT_ENV = {
+    "GIT_OPTIONAL_LOCKS": "0",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_SSH_COMMAND": "ssh -oBatchMode=yes -oConnectTimeout=10",
+    "LC_ALL": "C",
+}
+
+Findings = dict[str, str]  # a name that stays the same while the trouble lasts, and what to say
+
+
+def lines(path: Path) -> list[str]:
+    rows = (row.strip() for row in path.read_text().splitlines()) if path.exists() else ()
+    return [row for row in rows if row and not row.startswith("#")]
+
+
+def run(*cmd: str, timeout: int = 120) -> str:
+    env = os.environ | GIT_ENV
+    done = subprocess.run(cmd, capture_output=True, check=True, timeout=timeout, env=env)
+    return done.stdout.decode(errors="surrogateescape")
+
+
+def repositories(*roots: Path) -> Iterator[Path]:
+    ignored = {HOME / row for row in lines(CONFIG / "daily-watch/ignore")}
+    for root in roots:
+        for folder, folders, files in os.walk(root):
+            here = Path(folder)
+            if here in ignored:
+                folders.clear()
+                continue
+            if ".git" in folders or ".git" in files:
+                yield here
+            folders[:] = [name for name in folders if name not in SKIP and not (here / name).is_mount()]
+
+
+def short(names: list[str], most: int = 6) -> str:
+    more = f" and {len(names) - most} more" if len(names) > most else ""
+    return ", ".join(names[:most]) + more
+
+
+def alert_url() -> str:
+    return "".join(lines(CONFIG / "backup/alert-url")[:1]) or f"http://localhost:2586/{NAME}"
+
+
+def answers(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=5):
+            return True
+    except OSError:
+        return False
+
+
+# --- the home server ---
+
+
+def backups(_: dict) -> Findings:
+    """By the newest snapshot file: needs no password, so it also works after a restart."""
+    found = {}
+    for store in sorted((HOME / "backup").glob("*/snapshots")):
+        name = store.parent.name
+        times = [file.stat().st_mtime for file in store.iterdir()]
+        if not times:
+            found[f"backup {name}"] = f"{name} has no backup here."
+            continue
+        age = NOW - max(times)
+        when = time.strftime("%d %b %H:%M", time.localtime(max(times)))
+        if age > BACKUP_OFF:
+            found[f"backup-old {name}"] = f"No backup of {name} since {when}. Is it off, away or broken?"
+        elif age > BACKUP_LATE and answers(name, 22):
+            found[f"backup {name}"] = f"{name} is on, but its last backup is from {when}."
+    return found
+
+
+def jobs(state: dict) -> Findings:
+    """A job must have ended well within two of its rounds, and at least once a day."""
+    found = {}
+    timers = {t["unit"]: t for t in json.loads(run("systemctl", "--user", "list-timers", "--all", "-o", "json"))}
+    worked = state.setdefault("worked", {})
+    for job in lines(CONFIG / "daily-watch/jobs"):
+        timer = timers.get(f"{job}.timer") or {}
+        if not timer.get("next"):
+            found[f"timer {job}"] = f"The timer of {job} is off."
+            continue
+        rows = run("journalctl", "--user", "-u", job, "-n", "1", "-o", "json", FINISHED).splitlines()
+        # A new job, or a journal that was emptied: count from the first time it was looked for.
+        last = int(json.loads(rows[-1])["__REALTIME_TIMESTAMP"]) // 1_000_000 if rows else 0
+        worked[job] = max(last, worked.get(job, 0)) or NOW
+        round_ = (timer["next"] - timer["last"]) // 1_000_000 if timer.get("last") else 8 * DAY
+        if NOW - worked[job] > max(26 * HOUR, 2 * round_):
+            days = (NOW - worked[job]) / DAY
+            found[f"job {job}"] = f"{job} has not worked for {days:.0f} days. See: journalctl --user -u {job}"
+    for job in set(worked) - set(lines(CONFIG / "daily-watch/jobs")):
+        del worked[job]
+    return found
+
+
+def git_servers(state: dict) -> Findings:
+    """Fetches every clone. A server counts as reached when one of its clones could be fetched."""
+
+    def fetch(repo: Path) -> tuple[str, bool]:
+        try:
+            url = run("git", "-C", str(repo), "remote", "get-url", "origin").strip()
+        except subprocess.SubprocessError:
+            return "", False
+        host = urlsplit(url).hostname if "://" in url else url.partition(":")[0].rpartition("@")[2]
+        try:
+            run("git", "-C", str(repo), "fetch", "--quiet", timeout=90)
+        except subprocess.SubprocessError:
+            return host or "", False
+        return host or "", True
+
+    reached = state.setdefault("reached", {})
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(fetch, repositories(*(HOME / name for name in CLONES))))
+    for host in {host for host, _ in results if host}:
+        reached[host] = NOW if (host, True) in results else reached.get(host, NOW)
+    for host in set(reached) - {host for host, _ in results}:
+        del reached[host]
+    late = {host: NOW - last for host, last in reached.items() if NOW - last > 2 * DAY}
+    return {f"git {h}": f"Nothing could be fetched from {h} for {age // DAY} days." for h, age in late.items()}
+
+
+def disk(_: dict) -> Findings:
+    space = os.statvfs(HOME)
+    free = 100 * space.f_bavail // space.f_blocks
+    return {"disk": f"Only {free} % of the disk is free."} if free < 10 else {}
+
+
+# --- the work machine ---
+
+
+def work(_: dict) -> Findings:
+    """Per repository, with its worktrees: commits on no server, and changed or new files. Both over a day old."""
+    old = NOW - DAY
+    saved = [
+        HOME / row
+        for part in ("include", "git-only")
+        for f in (CONFIG / "backup").glob(f"*/{part}")
+        for row in lines(f)
+    ]
+
+    def look(repo: Path) -> tuple[Path, set[str], int, bool]:
+        git = ("git", "-C", str(repo))
+        common = Path(run(*git, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+        loose = (
+            {
+                commit
+                for row in run(
+                    *git, "log", "HEAD", "--branches", "--not", "--remotes", "--format=%H %ct", "--"
+                ).splitlines()
+                for commit, when in [row.split()]
+                if int(when) < old
+            }
+            if run(*git, "rev-list", "-n1", "--all")
+            else set()
+        )
+        names = run(*git, "ls-files", "-z", "-mo", "--exclude-standard").split("\0")
+        names += run(*git, "diff", "--cached", "--name-only", "-z").split("\0")
+        files = {repo / name for name in names if name and not name.endswith("/")}
+        changed = sum(1 for f in files if f.is_file() and not f.is_symlink() and f.stat().st_mtime < old)
+        return common, loose, changed, bool(run(*git, "remote").strip())
+
+    def safe(repo: Path) -> tuple[Path, tuple[Path, set[str], int, bool] | None]:
+        try:
+            return repo, look(repo)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return repo, None
+
+    found: Findings = {}
+    total: dict[Path, tuple[set[str], int, bool]] = {}
+    with ThreadPoolExecutor(6) as pool:
+        for repo, result in pool.map(safe, repositories(HOME)):
+            if result is None:
+                found[f"unreadable {repo}"] = f"{repo.relative_to(HOME)}: git cannot read it"
+                continue
+            common, loose, changed, remote = result
+            commits, before, _ = total.get(common, (set(), 0, remote))
+            total[common] = (commits | loose, before + changed, remote)
+    for common, (commits, changed, remote) in total.items():
+        main = common.parent if common.name == ".git" else common
+        name = str(main.relative_to(HOME)) if main.is_relative_to(HOME) else str(main)
+        in_backup = any(main == path or path in main.parents for path in saved)
+        parts = [f"{len(commits)} commits"] * bool(commits) + [f"{changed} files"] * bool(changed)
+        if parts and not in_backup:
+            found[f"unsaved {name}"] = f"{name} ({', '.join(parts)})"
+        elif parts and remote:
+            found[f"work {name}"] = f"{name} ({', '.join(parts)})"
+    return found
+
+
+def server_is_on(_: dict) -> Findings:
+    url = urlsplit(alert_url())
+    host, _, port = ONLINE.rpartition(":")
+    for attempt in range(3):
+        if answers(url.hostname or "", url.port or 80):
+            return {}
+        if attempt < 2:
+            time.sleep(PAUSE)
+    # Without a network nothing answers, and that says nothing about the server.
+    return {"server": "The home server does not answer. Is it off?"} if answers(host, int(port)) else {}
+
+
+# --- what to say ---
+
+PROBES: dict[str, list[Callable[[dict], Findings]]] = {
+    "server": [backups, jobs, git_servers, disk],
+    "work": [server_is_on, work],
+}
+TOGETHER = {
+    "unsaved": "NOT in the backup and on no server",
+    "work": "In the backup, but over a day old and not on the git server",
+    "unreadable": "Not checked",
+}
+
+
+def text_of(found: Findings) -> str:
+    """One line each, but repositories together: there can be many."""
+    rows = [text for key, text in found.items() if key.split()[0] not in TOGETHER]
+    for kind, title in TOGETHER.items():
+        if names := sorted(text for key, text in found.items() if key.split()[0] == kind):
+            rows.append(f"{title}: {short(names)}.")
+    return "\n".join(rows)
+
+
+def send(text: str) -> None:
+    headers = {"Title": f"{NAME}: daily check", "Priority": "default", "Tags": "memo"}
+    try:
+        request = urllib.request.Request(alert_url(), data=text.encode(), headers=headers)
+        with urllib.request.urlopen(request, timeout=10):
+            return
+    except OSError as error:
+        print(f"the phone could not be told ({error}), using the screen", file=sys.stderr)
+    subprocess.run(["notify-send", "-u", "critical", headers["Title"], text], check=True, timeout=20)
+
+
+def main() -> int:
+    kinds = [arg for arg in sys.argv[1:] if arg != "--print"]
+    if len(kinds) != 1 or kinds[0] not in PROBES:
+        print(__doc__)
+        return 2
+    file = STATE / f"{kinds[0]}.json"
+    try:
+        state = json.loads(file.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        state = {}
+    found: Findings = {}
+    for probe in PROBES[kinds[0]]:
+        try:
+            found |= probe(state)
+        except Exception as error:  # noqa: BLE001 - one broken check must not silence the others
+            found[f"check {probe.__name__}"] = f"The check '{probe.__name__}' does not work: {error}"
+    if "--print" in sys.argv:
+        print("\n".join(found.values()) or "all is well")
+        return 0
+    told = {key: when for key, when in state.get("told", {}).items() if key in found}
+    if due := {key: text for key, text in found.items() if NOW - told.get(key, 0) >= AGAIN - HOUR}:
+        print(text_of(due))
+        send(text_of(due))
+        told |= dict.fromkeys(due, NOW)
+    state["told"] = told
+    STATE.mkdir(parents=True, exist_ok=True)
+    new = file.with_suffix(".new")
+    new.write_text(json.dumps(state))
+    new.replace(file)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

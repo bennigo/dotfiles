@@ -26,6 +26,22 @@
   loop: "{{ job_owner.keys() | product(['service', 'timer']) }}"
   register: jobs_files
 
+- name: Folder for the settings of daily-watch
+  ansible.builtin.file:
+    path: "{{ ansible_facts.user_dir }}/.config/daily-watch"
+    state: directory
+    mode: "0700"
+
+- name: Tell daily-watch which jobs must work here
+  ansible.builtin.copy:
+    content: |
+      # Written by Ansible from job_owner.
+      {{ job_owner | dict2items | selectattr('value', 'equalto', inventory_hostname) | map(attribute='key')
+         | reject('equalto', 'daily-watch-server') | sort | join('
+') }}
+    dest: "{{ ansible_facts.user_dir }}/.config/daily-watch/jobs"
+    mode: "0644"
+
 # Read by dotfiles-sync: such a machine fetches the dotfiles but never commits or pushes them.
 - name: Read whether this machine only follows the dotfiles
   ansible.builtin.command: git -C {{ ansible_facts.user_dir | quote }}/.dotfiles config --local --get dotfiles.pullonly

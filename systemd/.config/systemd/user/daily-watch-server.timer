@@ -1,0 +1,9 @@
+[Unit]
+Description=Is this machine ready as home server and spare, every morning
+
+[Timer]
+OnCalendar=*-*-* 10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

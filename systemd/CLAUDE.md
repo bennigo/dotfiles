@@ -32,6 +32,7 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `spotify-notify.service` | Long-running | `enable --now` | Track change notifications via playerctl + notify-send |
 | `mtp-automount@.service` | Template | on-demand | MTP device automount (activated by udev rules) |
 | `backup-home@eldey.timer` | Timer | `enable --now` | 12:40 and 21:30: encrypted backup of what is only on eldey, to holuhraun. Set: `~/.config/backup/eldey/` (lists, not in this repo). `repo` and `alert-url` hold holuhraun's Tailscale address, not its name: the Cisco VPN takes over DNS and the name fails. `backup-home-check@eldey.timer`: Sundays, removes old versions and opens random files |
+| `daily-watch-work.timer` | Timer | `enable --now` on eldey | 10:15: `daily-watch work`. Its other half, `daily-watch-server.timer` (10:00), runs on holuhraun through `job_owner` |
 | `backup-claude-sessions.timer` | Timer | `enable --now` | Nightly (03:00) restic backup of session transcripts to Google Drive |
 | `backup-claude-sessions.service` | Triggered | via `.timer` | Runs `backup-claude-sessions` script (restic backup + retention) |
 | `morning-prewarm.timer` | Timer | `enable --now` | Weekdays 07:30 — pre-warms daily note + market pulse before /morning-v2 |

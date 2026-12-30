@@ -1,0 +1,9 @@
+[Unit]
+Description=Work that is on no git server, and is the home server on, every morning
+
+[Timer]
+OnCalendar=*-*-* 10:15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
