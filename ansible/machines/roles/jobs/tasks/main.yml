@@ -37,8 +37,7 @@
     content: |
       # Written by Ansible from job_owner.
       {{ job_owner | dict2items | selectattr('value', 'equalto', inventory_hostname) | map(attribute='key')
-         | reject('equalto', 'daily-watch-server') | sort | join('
-') }}
+         | reject('equalto', 'daily-watch-server') | sort | join('\n') }}
     dest: "{{ ansible_facts.user_dir }}/.config/daily-watch/jobs"
     mode: "0644"
 
