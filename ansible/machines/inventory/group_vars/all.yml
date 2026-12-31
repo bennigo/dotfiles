@@ -17,6 +17,6 @@ job_owner:
   router-watch: holuhraun
   router-watch-digest: holuhraun
   # Without transcribing: that needs a graphics card and is vault-transcribe.timer on eldey.
-  # Moves to holuhraun when the Firecrawl key file is there (~/.local/share/bgo-secrets/firecrawl-api-key).
-  morning-prewarm: eldey
+  # morning-prewarm needs the Firecrawl key in ~/.local/share/bgo-secrets/firecrawl-api-key (put there by hand).
+  morning-prewarm: holuhraun
   un-ga-catchup: holuhraun
