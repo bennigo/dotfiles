@@ -1,0 +1,10 @@
+[Unit]
+Description=Commit, merge and push the notes (Obsidian vault)
+
+[Service]
+Type=oneshot
+StateDirectory=vault-sync
+TimeoutStartSec=8min
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# No PrivateTmp here: it breaks SSH.
+ExecStart=%h/.local/bin/vault-sync

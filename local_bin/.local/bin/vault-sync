@@ -3,7 +3,10 @@
 # Other trouble is reported when it has lasted an hour. Details: journalctl --user -u vault-sync
 set -uo pipefail
 export BGOVAULT_DIR=${BGOVAULT_DIR:-$HOME/notes/bgovault}
-url=${VAULT_SYNC_URL:-http://localhost:2586/$(uname -n)}
+# Where alerts go: the ntfy server on this machine, or the address in the file (work machine).
+url=${VAULT_SYNC_URL:-$(grep -m1 '^http' "$HOME/.config/backup/alert-url" 2>/dev/null || echo "http://localhost:2586/$(uname -n)")}
+# Obsidian writes its window layout all the time. It is saved with the next real change, never on its own.
+layout=':(exclude).obsidian/workspace.json'
 state=${STATE_DIRECTORY:-$HOME/.local/state/vault-sync}/state
 now=${VAULT_SYNC_NOW:-$(date +%s)}
 cd "$BGOVAULT_DIR" || exit 1
@@ -13,9 +16,9 @@ commit() {
     for m in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD; do
         [ ! -e ".git/$m" ] || { echo "paused git operation ($m)"; return 1; }
     done
-    [ -n "$(git status --porcelain)" ] || return 0
+    [ -n "$(git status --porcelain -- . "$layout")" ] || return 0
     # Someone may be in the middle of writing: leave it to the next run.
-    if git ls-files -z -mo --exclude-standard |
+    if git ls-files -z -mo --exclude-standard -- . "$layout" |
         xargs -0r sh -c 'find "$@" -maxdepth 0 -mmin "-$QUIET" 2>/dev/null' _ | grep -q .; then
         echo "a note changed in the last $QUIET minutes, not committing yet"
         return 0

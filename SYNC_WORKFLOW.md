@@ -92,14 +92,14 @@ Add to your Waybar config (`~/.config/waybar/config`):
 ### 4. Automatic Periodic Sync (Optional)
 
 **Location**: `~/.config/systemd/user/password-store-sync.{service,timer}`
-              `~/.config/systemd/user/bgovault-sync.{service,timer}`
+              `~/.config/systemd/user/vault-sync.{service,timer}`
 
 Two timers, split by risk profile:
 
 | Timer | Runs | Interval | Why |
 |-------|------|----------|-----|
 | `password-store-sync.timer` | `dotfiles-sync` (dotfiles + claude + pass + vault) | **4h** + 9/13/17/21 | Full sync does `git add .` and auto-commits the *entire* dotfiles working tree with a generated message. A short interval would commit mid-edit WIP with junk messages, so keep it conservative. |
-| `bgovault-sync.timer` | `dotfiles-sync --vault-only` | **hourly** + top-of-hour | Vault sync is **push-only** (pull --rebase --autostash + push), never auto-commits, so it is safe to run often. Obsidian Git commits the vault but its GUI process lacks the ssh-agent and can't push — this closes that gap. |
+| `vault-sync.timer` | `vault-sync` | **15 min** | Commits, merges and pushes the notes, on eldey and on holuhraun. Skips the round while a note is being written, another program holds the vault lock, or there is no network. A conflict changes nothing and goes to the phone. Replaced `bgovault-sync.timer` on 2026-12-31 (still there, turned off). |
 
 **Schedule** (`password-store-sync.timer`):
 - Every 4 hours while system is running
@@ -363,8 +363,7 @@ OnUnitActiveSec=2h
 OnUnitActiveSec=12h
 ```
 
-**Vault push** (push-only — safe to run often) — edit
-`~/.config/systemd/user/bgovault-sync.timer` (currently `OnUnitActiveSec=1h`).
+**Notes**: `systemd/.config/systemd/user/vault-sync.timer.d/laptop.conf` (eldey), `vault-sync.timer` (holuhraun).
 
 ### Disable Automatic Sync
 

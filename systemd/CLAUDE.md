@@ -37,6 +37,7 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `backup-claude-sessions.service` | Triggered | via `.timer` | Runs `backup-claude-sessions` script (restic backup + retention) |
 | `morning-prewarm.timer` | Timer | on one machine, see `job_owner` in `ansible/machines` | Weekdays 07:30 — daily note + markets + UN before /morning-v2; needs no graphics card |
 | `morning-prewarm.service` | Triggered | via `.timer` | Runs `morning-prewarm`; fails when today's note did not reach the git server |
+| `vault-sync.timer` | Timer | `enable --now`, eldey and holuhraun | Every 15 min: commits, merges and pushes the notes. The `laptop.conf` drop-ins are for eldey only |
 | `vault-transcribe.timer` | Timer | `enable --now` on eldey only | Weekdays 07:50: the part of the morning run that needs a graphics card (UN videos, queues) and the reminder on the screen |
 | `tmp-size-check.timer` | Timer | `enable --now` | Daily — notifies via Mako when `~/tmp` passes 20 GB |
 | `tmp-size-check.service` | Triggered | via `.timer` | Runs `tmp-size-check` script |

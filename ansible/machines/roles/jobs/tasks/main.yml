@@ -19,12 +19,13 @@
   with_fileglob: bin/*
 
 # The same link as stow makes in the desktop module: a copied file would stop stow.
-- name: Link daily-watch from the dotfiles
+- name: Link the programs that eldey uses too
   ansible.builtin.file:
-    src: ../../.dotfiles/local_bin/.local/bin/daily-watch
-    dest: "{{ ansible_facts.user_dir }}/.local/bin/daily-watch"
+    src: ../../.dotfiles/local_bin/.local/bin/{{ item }}
+    dest: "{{ ansible_facts.user_dir }}/.local/bin/{{ item }}"
     state: link
     force: true
+  loop: [daily-watch, vault-sync]
 
 - name: Install the jobs
   ansible.builtin.copy:

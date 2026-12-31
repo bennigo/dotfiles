@@ -12,7 +12,7 @@ import pytest
 
 REPO = Path(__file__).parents[1]
 BIN = REPO / "local_bin/.local/bin"
-JOB = REPO / "ansible/machines/roles/jobs/files/bin/vault-sync"
+JOB = BIN / "vault-sync"
 SCRIPTS = Path(os.environ.get("VAULT_SCRIPTS", Path.home() / "notes/bgovault/.scripts"))
 NOTE = "".join(f"line {i}\n" for i in range(20))
 LOCK = ".git/vault-writer.lock"
@@ -244,3 +244,27 @@ def test_no_connection(two, alerts, tmp_path: Path) -> None:
     (tmp_path / "gone").rename(tmp_path / "github")
     assert a.job(5000) == 0
     assert [t for t, _ in alerts[0]] == ["notes do not sync", "notes sync works again"]
+
+
+def test_window_layout_alone_is_no_reason_to_commit(two) -> None:
+    a, _ = two
+    (a.vault / ".obsidian").mkdir()
+    a.write(".obsidian/workspace.json", "1")
+    before = a.git("rev-parse", "HEAD")
+    assert a.job() == 0 and a.git("rev-parse", "HEAD") == before
+    # A layout that was just written does not hold back a finished note.
+    a.change(3, "real")
+    os.utime(a.vault / "note.md", (time.time() - 600,) * 2)
+    assert a.job(VAULT_SYNC_QUIET="2") == 0
+    assert a.git("rev-parse", "HEAD") != before and a.git("status", "--porcelain") == ""
+
+
+def test_alert_address_from_the_file(two, alerts) -> None:
+    a, b = two
+    folder = a.home / ".config/backup"
+    folder.mkdir(parents=True)
+    (folder / "alert-url").write_text(a.env.pop("VAULT_SYNC_URL") + "\n")
+    a.change(5, "from a")
+    b.change(5, "from b")
+    assert b.job() == 0 and a.job() != 0
+    assert len(alerts[0]) == 1
