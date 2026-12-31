@@ -1,0 +1,14 @@
+[Unit]
+Description=Morning run, the part that needs a graphics card (UN videos, queues for transcribing)
+After=network-online.target
+Wants=network-online.target
+OnFailure=notify-failure@%N.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/notes/bgovault/.scripts/morning-enrich/transcribe-work.sh
+# Two long meetings can take hours.
+TimeoutStartSec=6h
+Nice=10
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin:%h/.local/share/uv/tools/yt-transcribe/bin"
+NoNewPrivileges=true

@@ -4,10 +4,13 @@
 # 1. Syncs the repo, then creates today's daily note (vault-create-daily; no-op if
 #    it exists — the remote routine usually created and pushed it already)
 # 2. Injects a market one-liner under the title (idempotent — skipped if present)
-# 3. Sends a reminder notification to run /morning-v2 (the geopolitics scan
-#    itself stays manual/LLM-driven — Claude Code or Pi)
+# 3. Runs morning-enrich.py. When that fails or the note is not on the git server, this
+#    fails too, so that daily-watch notices.
 #
-# Fired by morning-prewarm.timer (weekdays 07:30).
+# The /morning-v2 geopolitics scan stays manual (Claude Code or Pi). The reminder for it, and all
+# transcribing, come from vault-transcribe.timer on the work machine.
+#
+# Fired by morning-prewarm.timer (weekdays 07:30) on its owner in ansible/machines (job_owner).
 
 set -uo pipefail
 
@@ -81,18 +84,17 @@ PYEOF
 fi
 
 
-# ── 4. Morning enrichment (A: todo links, B: P1 scan, C: overdue OL, D: market alerts) ──
-python3 "$HOME/notes/bgovault/.scripts/morning-enrich/morning-enrich.py" "$(date +%F)" >> "$HOME/.cache/morning-enrich.log" 2>&1 || true
+# ── 3. Morning enrichment ────────────────────────────────────────────────────
+failed=0
+python3 "$HOME/notes/bgovault/.scripts/morning-enrich/morning-enrich.py" "$(date +%F)" >> "$HOME/.cache/morning-enrich.log" 2>&1 || failed=1
 
-# ── 3. Reminder + durable marker ─────────────────────────────────────────────
-# -a sets an app-name so the mako rule for "morning-prewarm" holds the popup on
-# screen for a full minute (the default 5s was easy to miss).
-notify-send -a morning-prewarm -u normal \
-    "🌅 Morgunyfirlit tilbúið" \
-    "Dagsnóta + markaðslína tilbúin — keyra /morning-v2 fyrir geopolitics scan" \
-    2>/dev/null || true
-
-# Durable record — mako keeps only a 5-entry history, so a missed popup leaves
-# no trace that the briefing ran. Append a one-line marker instead.
-LOG="$HOME/.cache/morning-prewarm.log"
-printf '%s  briefing ready  note=%s\n' "$(date '+%Y-%m-%d %H:%M')" "$NOTE" >> "$LOG"
+# ── 4. Durable marker ─────────────────────────────────────────────
+today=$(date +%F)
+git -C "$VAULT_DIR" fetch -q origin 2>/dev/null
+if [[ $failed = 1 ]] || ! git -C "$VAULT_DIR" log -30 --format=%s origin/main -- "Journal/daily/$today.md" |
+        grep -q "^morning-enrich $today"; then
+    echo "today's note is not finished or not on the git server, see ~/.cache/morning-enrich.log" >&2
+    tail -n 3 "$HOME/.cache/morning-enrich.log" >&2
+    exit 1
+fi
+printf '%s  briefing ready  note=%s\n' "$(date '+%Y-%m-%d %H:%M')" "$NOTE" >> "$HOME/.cache/morning-prewarm.log"

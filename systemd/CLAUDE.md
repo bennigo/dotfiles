@@ -35,8 +35,9 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `daily-watch-work.timer` | Timer | `enable --now` on eldey | 10:15: `daily-watch work`. Its other half, `daily-watch-server.timer` (10:00), runs on holuhraun through `job_owner` |
 | `backup-claude-sessions.timer` | Timer | `enable --now` | Nightly (03:00) restic backup of session transcripts to Google Drive |
 | `backup-claude-sessions.service` | Triggered | via `.timer` | Runs `backup-claude-sessions` script (restic backup + retention) |
-| `morning-prewarm.timer` | Timer | `enable --now` | Weekdays 07:30 — pre-warms daily note + market pulse before /morning-v2 |
-| `morning-prewarm.service` | Triggered | via `.timer` | Runs `morning-prewarm` script (daily note + markets + Mako reminder) |
+| `morning-prewarm.timer` | Timer | on one machine, see `job_owner` in `ansible/machines` | Weekdays 07:30 — daily note + markets + UN before /morning-v2; needs no graphics card |
+| `morning-prewarm.service` | Triggered | via `.timer` | Runs `morning-prewarm`; fails when today's note did not reach the git server |
+| `vault-transcribe.timer` | Timer | `enable --now` on eldey only | Weekdays 07:50: the part of the morning run that needs a graphics card (UN videos, queues) and the reminder on the screen |
 | `tmp-size-check.timer` | Timer | `enable --now` | Daily — notifies via Mako when `~/tmp` passes 20 GB |
 | `tmp-size-check.service` | Triggered | via `.timer` | Runs `tmp-size-check` script |
 | `gogn-sync-imo.timer` | Timer | `enable --now` after the first `--full` run | Daily 03:30 — additive IMO data sync to the gogn drive; skipped when gogn is not mounted |
@@ -50,7 +51,7 @@ git repo instead of in a real directory. Ansible handles this automatically duri
 | `claude-rc@.service` | Template (instance = escaped path) | `enable --now "claude-rc@$(systemd-escape --path DIR).service"` | Claude Code Remote Control server in DIR — start new laptop sessions from the phone/claude.ai/code. See `claude-code/CLAUDE.md` → "Remote Control" |
 | `notify-failure@.service` | Template | via `OnFailure=` | Shows on the screen that a job failed. Jobs use it through `NAME.service.d/50-notify-failure.conf` |
 | `sandbox-grants-diff.timer` | Timer | `enable --now` | Mondays 09:30: what snap and flatpak programs may do, compared with last week |
-| `un-ga-catchup.timer` | Timer | `enable --now` on one machine | 1st of the month 04:11: UN speeches into the vault (script in the vault) |
+| `un-ga-catchup.timer` | Timer | on one machine, see `job_owner` | 1st of the month 04:11: UN speeches into the vault (script in the vault) |
 | `zotero-fix-titles.timer` | Timer | `enable --now` | 12:30: fixes titles in Zotero and its search index (script in the vault) |
 | `meeting-audio-transcribe.service` | Long-running | `enable --now`, needs the graphics card | Transcribes recordings in `~/meeting-audio/inbox` (script in the vault) |
 | `excalidraw-canvas.service` | Long-running | `enable --now` | Drawing server for the excalidraw skill, localhost:3000 |

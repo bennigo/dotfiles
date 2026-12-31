@@ -1,0 +1,10 @@
+[Unit]
+Description=Transcribing after the morning run (weekdays, work machine only)
+
+[Timer]
+# The morning run on the home server starts at 07:30 and takes a few minutes.
+OnCalendar=Mon..Fri 07:50:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
