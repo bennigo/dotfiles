@@ -91,8 +91,9 @@ python3 "$HOME/notes/bgovault/.scripts/morning-enrich/morning-enrich.py" "$(date
 # ── 4. Durable marker ─────────────────────────────────────────────
 today=$(date +%F)
 git -C "$VAULT_DIR" fetch -q origin 2>/dev/null
-if [[ $failed = 1 ]] || ! git -C "$VAULT_DIR" log -30 --format=%s origin/main -- "Journal/daily/$today.md" |
-        grep -q "^morning-enrich $today"; then
+# Not "git log | grep -q": grep stops at the first hit, and pipefail then reports the cut-off git log as a failure.
+saved=$(git -C "$VAULT_DIR" log -30 --format=%s origin/main -- "Journal/daily/$today.md")
+if [[ $failed = 1 ]] || ! grep -q "^morning-enrich $today" <<<"$saved"; then
     echo "today's note is not finished or not on the git server, see ~/.cache/morning-enrich.log" >&2
     tail -n 3 "$HOME/.cache/morning-enrich.log" >&2
     exit 1
