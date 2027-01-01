@@ -1,0 +1,34 @@
+{
+  "//": "Type-checking config for the bgo-toolkit pi extensions. The package deliberately declares no dependencies: pi (the host) provides typebox, its own SDK types and @types/node at runtime through its loader. This config points the language server at the host's installed release so it resolves the exact same types. `~/.config/pi/agent/.bgo-lsp-release` is a symlink to the current release directory, kept current by lsp-types-link.ts on every session start (so `pi update` needs no edit here). If the link is missing, start pi once. It must point at the release directory, not its node_modules, so the host packages' own dependencies resolve by walking up.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "typeRoots": ["../../../../../../../.config/pi/agent/.bgo-lsp-release/node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@earendil-works/pi-coding-agent": [
+        "../../../../../../../.config/pi/agent/.bgo-lsp-release/node_modules/@earendil-works/pi-coding-agent"
+      ],
+      "typebox": [
+        "../../../../../../../.config/pi/agent/.bgo-lsp-release/node_modules/typebox"
+      ],
+      "@earendil-works/pi-agent-core": [
+        "../../../../../../../.config/pi/agent/.bgo-lsp-release/node_modules/@earendil-works/pi-agent-core"
+      ],
+      "@earendil-works/pi-ai": [
+        "../../../../../../../.config/pi/agent/.bgo-lsp-release/node_modules/@earendil-works/pi-ai"
+      ],
+      "@earendil-works/pi-tui": [
+        "../../../../../../../.config/pi/agent/.bgo-lsp-release/node_modules/@earendil-works/pi-tui"
+      ]
+    }
+  },
+  "include": ["*.ts"]
+}

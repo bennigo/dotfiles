@@ -12,7 +12,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawn } from "node:child_process";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 const MEMORY_BASE = path.join(process.env.HOME || "/home/bgo", ".claude", "projects");
@@ -224,7 +224,7 @@ export default function (pi: ExtensionAPI) {
       if (memories.length === 0) {
         return {
           content: [{ type: "text", text: "No saved memories for this project." }],
-          details: { count: 0 },
+          details: { count: 0, total: 0 },
         };
       }
 
@@ -271,7 +271,7 @@ export default function (pi: ExtensionAPI) {
       ),
     }),
 
-    async execute(_toolCallId, params) {
+    async execute(_toolCallId, params): Promise<AgentToolResult<{ filepath?: string; indexLines?: number; type?: MemoryType }>> {
       try {
         const type = (MEMORY_TYPES as readonly string[]).includes(params.type ?? "")
           ? (params.type as MemoryType)

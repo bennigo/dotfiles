@@ -5,7 +5,14 @@
  * Hybrid tool: auto-schema introspection (\\dt + \\d+) before every query,
  * EXPLAIN validation, read-write gate for postgres-local.
  *
- * Databases (from ~/.mcp.json env vars + neovim db_ui/connections.json):
+ * Connection URLs are resolved from (first match wins):
+ *   1. explicit env vars in pi's process, then
+ *   2. the private connections file ~/.config/pi/agent/pg-connections.conf
+ *      (chmod 600; KEY=value lines, '#' comments, optional quotes;
+ *      path override: PG_CONNECTIONS_FILE).
+ *   After editing the file, restart pi or run /reload.
+ *
+ * Databases (one *_URL var each):
  *   LOCAL_POSTGRES_URL          → localhost:5432/bgo (read-write, gated)
  *   PROD_GAS_URL                → pgread.vedur.is:5432/gas (read-only)
  *   PROD_SKJALFTALISA_URL       → pgread.vedur.is:5432/skjalftalisa (read-only)
@@ -16,11 +23,15 @@
  *   GPS_HEALTH_DEV_URL          → pgdev.vedur.is:5432/gps_health (read-only)
  *   GPS_HEALTH_LOCAL_URL        → localhost:5432/gps_health (read-write, gated)
  *
- * Extra databases only available when their env vars are set.
+ * With no database configured the pg tools are not registered and the
+ * extension is silent.
  */
 
 import { spawn } from "node:child_process";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 // ── Database registry ──────────────────────────────────────────────
@@ -99,12 +110,60 @@ const DB_REGISTRY: DbConfig[] = [
   },
 ];
 
+// ── Connection URL resolution ─────────────────────────────────────
+
+const AGENT_DIR = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".config", "pi", "agent");
+const CONNECTIONS_FILE = process.env.PG_CONNECTIONS_FILE || join(AGENT_DIR, "pg-connections.conf");
+
+/** Parse KEY=value lines; '#' comments and optional surrounding quotes. Never throws. */
+function loadConnectionsFile(file: string): Record<string, string> {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return {}; // absent or unreadable → nothing configured via file
+  }
+  const vars: Record<string, string> = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq < 1) continue;
+    const key = line.slice(0, eq).trim().replace(/^export\s+/, "");
+    if (!/^[A-Z][A-Z0-9_]*$/.test(key)) continue;
+    let val = line.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (val) vars[key] = val;
+  }
+  return vars;
+}
+
+/** Warning text if the connections file is readable by group/others, else null. */
+function connectionsFileWarning(file: string): string | null {
+  let mode: number;
+  try {
+    mode = statSync(file).mode;
+  } catch {
+    return null;
+  }
+  return mode & 0o077 ? `📦 pg: ${file} is readable by group/others — run: chmod 600 ${file}` : null;
+}
+
+const fileVars = loadConnectionsFile(CONNECTIONS_FILE);
+
+/** Connection URL for a registry env var: process.env first, then the connections file. */
+function lookupUrl(envVar: string): string | undefined {
+  return process.env[envVar] || fileVars[envVar];
+}
+
 function getAvailableDbs(): DbConfig[] {
-  return DB_REGISTRY.filter((db) => process.env[db.envVar]);
+  return DB_REGISTRY.filter((db) => lookupUrl(db.envVar));
 }
 
 function getDb(name: string): DbConfig | undefined {
-  return DB_REGISTRY.find((db) => db.name === name && process.env[db.envVar]);
+  return DB_REGISTRY.find((db) => db.name === name && lookupUrl(db.envVar));
 }
 
 // ── Psql execution ─────────────────────────────────────────────────
@@ -279,14 +338,16 @@ export default function (pi: ExtensionAPI) {
   const availableNames = available.map((d) => d.name);
 
   pi.on("session_start", async (_event, ctx) => {
-    const count = available.length;
-    if (count > 0) {
-      const list = available.map((d) => `  ${d.name} → ${d.label} ${d.writable ? "(rw)" : "(ro)"}`).join("\n");
-      ctx.ui.notify(`📦 pg: ${count} database(s) available\n${list}`, "info");
-    } else {
-      ctx.ui.notify("📦 pg: loaded (no databases — set env vars)", "warning");
-    }
+    const permWarn = connectionsFileWarning(CONNECTIONS_FILE);
+    if (permWarn) ctx.ui.notify(permWarn, "warning");
+    if (available.length === 0) return; // unconfigured → silent
+    const list = available.map((d) => `  ${d.name} → ${d.label} ${d.writable ? "(rw)" : "(ro)"}`).join("\n");
+    ctx.ui.notify(`📦 pg: ${available.length} database(s) available\n${list}`, "info");
   });
+
+  // Unconfigured: register nothing, so the pg tools stay out of the tool list.
+  // Add URLs to the connections file (or export them), then restart or /reload.
+  if (available.length === 0) return;
 
   // ── pg_query tool ──────────────────────────────────────────────
 
@@ -330,7 +391,7 @@ export default function (pi: ExtensionAPI) {
         };
       }
 
-      const connUrl = process.env[db.envVar]!;
+      const connUrl = lookupUrl(db.envVar)!;
 
       // Check write query on read-only DB
       if (!db.writable && isWriteQuery(params.query)) {
@@ -363,7 +424,7 @@ export default function (pi: ExtensionAPI) {
       // Schema introspection
       let schemaInfo = "";
       if (params.introspect !== false) {
-        onUpdate?.({ content: [{ type: "text", text: "Introspecting schema..." }] });
+        onUpdate?.({ content: [{ type: "text", text: "Introspecting schema..." }], details: {} });
         // Try to extract table names from the query for targeted introspection
         const tableMatch = params.query.match(/FROM\s+(\w+)|JOIN\s+(\w+)/gi);
         if (tableMatch) {
@@ -392,7 +453,7 @@ export default function (pi: ExtensionAPI) {
       }
 
       // Validate via EXPLAIN
-      onUpdate?.({ content: [{ type: "text", text: "Validating query..." }] });
+      onUpdate?.({ content: [{ type: "text", text: "Validating query..." }], details: {} });
       const validationError = await validateQuery(connUrl, params.query);
       if (validationError) {
         const response = schemaInfo
@@ -406,7 +467,7 @@ export default function (pi: ExtensionAPI) {
       }
 
       // Execute
-      onUpdate?.({ content: [{ type: "text", text: "Executing query..." }] });
+      onUpdate?.({ content: [{ type: "text", text: "Executing query..." }], details: {} });
       const result = await psql(connUrl, params.query);
 
       if (result.exitCode !== 0) {
@@ -441,8 +502,8 @@ export default function (pi: ExtensionAPI) {
     async execute() {
       if (available.length === 0) {
         return {
-          content: [{ type: "text", text: "No databases configured. Set PG_* env variables." }],
-          details: {},
+          content: [{ type: "text", text: "No databases configured. Add *_URL entries to pg-connections.conf (or export them), then /reload." }],
+          details: { count: 0 },
         };
       }
 
@@ -471,7 +532,7 @@ export default function (pi: ExtensionAPI) {
         description: "Table name to describe",
       }),
     }),
-    async execute(_toolCallId, params) {
+    async execute(_toolCallId, params): Promise<AgentToolResult<{ database?: string; table?: string; rowCount?: string }>> {
       const db = getDb(params.database);
       if (!db) {
         return {
@@ -481,7 +542,7 @@ export default function (pi: ExtensionAPI) {
         };
       }
 
-      const connUrl = process.env[db.envVar]!;
+      const connUrl = lookupUrl(db.envVar)!;
 
       // Column info
       const colResult = await psql(
