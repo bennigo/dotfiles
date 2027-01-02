@@ -10,7 +10,7 @@
  */
 
 import { execFileSync, spawn } from "node:child_process";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 // ── Configuration ──────────────────────────────────────────────────
@@ -254,7 +254,7 @@ export default function (pi: ExtensionAPI) {
         };
       }
 
-      onUpdate?.({ content: [{ type: "text", text: `Searching for: ${params.query}` }] });
+      onUpdate?.({ content: [{ type: "text", text: `Searching for: ${params.query}` }], details: {} });
 
       const data = await braveSearch(params.query, params.count ?? 5);
 
@@ -324,8 +324,8 @@ export default function (pi: ExtensionAPI) {
       ),
     }),
 
-    async execute(_toolCallId, params, _signal, onUpdate) {
-      onUpdate?.({ content: [{ type: "text", text: `Fetching: ${params.url}` }] });
+    async execute(_toolCallId, params, _signal, onUpdate): Promise<AgentToolResult<{ url?: string; title?: string; length?: number; truncated?: boolean }>> {
+      onUpdate?.({ content: [{ type: "text", text: `Fetching: ${params.url}` }], details: {} });
 
       const result = params.method === "curl"
         ? await curlFetch(params.url)
@@ -349,7 +349,7 @@ export default function (pi: ExtensionAPI) {
   });
 }
 
-function formatFetchResult(result: FetchResult) {
+function formatFetchResult(result: FetchResult): AgentToolResult<{ url: string; title: string; length: number; truncated: boolean }> {
   const header = result.title
     ? `## ${result.title}\n**URL:** ${result.url}\n`
     : `## ${result.url}\n`;

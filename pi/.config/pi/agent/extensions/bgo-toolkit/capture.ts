@@ -8,7 +8,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 const INBOX_DIR = "/home/bgo/notes/bgovault/0.Inbox";
@@ -65,7 +65,7 @@ export default function (pi: ExtensionAPI) {
       try {
         const filepath = captureIdea(args);
         const basename = path.basename(filepath);
-        ctx.ui.notify(`Captured → ${basename}`, "success");
+        ctx.ui.notify(`Captured → ${basename}`, "info");
       } catch (err: any) {
         ctx.ui.notify(`Capture failed: ${err.message}`, "error");
       }
@@ -88,7 +88,7 @@ export default function (pi: ExtensionAPI) {
       source: Type.Optional(Type.String({ description: "Source tag for the filename", default: "pi" })),
     }),
 
-    async execute(_toolCallId, params) {
+    async execute(_toolCallId, params): Promise<AgentToolResult<{ filepath?: string }>> {
       try {
         const filepath = captureIdea(params.text, params.source || "pi");
         return {

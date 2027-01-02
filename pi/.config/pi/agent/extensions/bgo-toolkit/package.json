@@ -10,7 +10,8 @@
       "./memory-bridge.ts",
       "./vault.ts",
       "./git-checkpoint.ts",
-      "./protected-paths.ts"
+      "./protected-paths.ts",
+      "./lsp-types-link.ts"
     ],
     "skills": ["./skills"]
   }

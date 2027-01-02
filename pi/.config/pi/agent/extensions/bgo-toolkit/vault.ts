@@ -53,7 +53,7 @@ export default function (pi: ExtensionAPI) {
     }),
 
     async execute(_toolCallId, params, _signal, onUpdate) {
-      onUpdate?.({ content: [{ type: "text", text: `Searching vault for: ${params.topic}` }] });
+      onUpdate?.({ content: [{ type: "text", text: `Searching vault for: ${params.topic}` }], details: {} });
 
       const result = await spawnPython(
         `${VAULT_SCRIPTS}/vault-lookup.py`,
@@ -104,7 +104,7 @@ export default function (pi: ExtensionAPI) {
         args.push("--recent", String(params.count ?? 10));
       }
 
-      onUpdate?.({ content: [{ type: "text", text: "Querying learning system..." }] });
+      onUpdate?.({ content: [{ type: "text", text: "Querying learning system..." }], details: {} });
 
       const result = await spawnPython(`${VAULT_SCRIPTS}/learning-query.py`, args);
 
