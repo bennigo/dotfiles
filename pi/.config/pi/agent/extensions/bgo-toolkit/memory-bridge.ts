@@ -53,6 +53,27 @@ function listMemories(cwd: string): { name: string; description: string; path: s
     });
 }
 
+// Sorted insert into a MEMORY.md index. Entries are the `- [Title](file.md) — …` lines; the new
+// line goes before the first entry whose title sorts after it, after the last entry when there
+// is none, and at the end of the file when there are no entries yet. Every other line keeps its
+// place. Exported for tests.
+export function insertIndexLine(indexText: string, line: string): string {
+  const title = (l: string) => (l.match(/^- \[(.*?)\]/)?.[1] ?? "").toLowerCase();
+  const cmp = (a: string, b: string) =>
+    a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
+  const lines = indexText.split("\n");
+  const entries = lines.map((l, i) => ({ l, i })).filter((e) => e.l.startsWith("- ["));
+  if (entries.length === 0) {
+    return indexText === "" || indexText.endsWith("\n") ? `${indexText}${line}\n` : `${indexText}\n${line}\n`;
+  }
+  const newTitle = title(line);
+  const after = entries.find((e) => cmp(title(e.l), newTitle) > 0);
+  const at = after ? after.i : entries[entries.length - 1].i + 1;
+  lines.splice(at, 0, line);
+  const joined = lines.join("\n");
+  return joined.endsWith("\n") ? joined : `${joined}\n`;
+}
+
 // ── H-006: safe writer — lock, no silent overwrite, MEMORY.md index line, strict C5 schema ──
 
 const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const;
@@ -168,15 +189,22 @@ async function saveMemory(cwd: string, text: string, type: MemoryType = "project
     ].join("\n");
     fs.writeFileSync(filepath, `${frontmatter}${text}\n`, "utf-8");
 
-    // C3: every entry is indexed from MEMORY.md
+    // C3: every entry is indexed from MEMORY.md. The line is inserted in sorted position among
+    // the entries, not appended: two machines write this file, and git merges inserts at
+    // different places cleanly while two appends at the end conflict and stop the vault sync
+    // (holuhraun, 2027-01-01).
     let indexCreated = false;
     if (!fs.existsSync(index)) {
       fs.writeFileSync(index, "# Project Memory\n\n", "utf-8");
       indexCreated = true;
     }
     const linkTitle = firstLine.replace(/[[\]]/g, "").slice(0, 80);
-    fs.appendFileSync(index, `- [${linkTitle}](${slug}.md) — ${desc}\n`, "utf-8");
-    const indexLines = fs.readFileSync(index, "utf-8").split("\n").length;
+    const indexText = insertIndexLine(
+      fs.readFileSync(index, "utf-8"),
+      `- [${linkTitle}](${slug}.md) — ${desc}`,
+    );
+    fs.writeFileSync(index, indexText, "utf-8");
+    const indexLines = indexText.split("\n").length;
 
     return { filepath, slug, indexLines, indexCreated };
   });
